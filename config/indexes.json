@@ -1,0 +1,48 @@
+{
+  "indexes": [
+    {
+      "collection": "products",
+      "fields": [
+        { "fieldPath": "category", "order": "ASC" },
+        { "fieldPath": "created_at", "order": "DESC" }
+      ]
+    },
+    {
+      "collection": "products",
+      "fields": [
+        { "fieldPath": "category", "order": "ASC" },
+        { "fieldPath": "price_per_day", "order": "ASC" }
+      ]
+    },
+    {
+      "collection": "bookings",
+      "fields": [
+        { "fieldPath": "renter_id", "order": "ASC" },
+        { "fieldPath": "status", "order": "ASC" }
+      ]
+    },
+    {
+      "collection": "bookings",
+      "fields": [
+        { "fieldPath": "owner_id", "order": "ASC" },
+        { "fieldPath": "status", "order": "ASC" }
+      ]
+    },
+    {
+      "collection": "bookings",
+      "fields": [
+        { "fieldPath": "product_id", "order": "ASC" },
+        { "fieldPath": "status", "order": "ASC" },
+        { "fieldPath": "start_date", "order": "ASC" }
+      ]
+    },
+    {
+      "collection": "ratings",
+      "fields": [
+        { "fieldPath": "rated_user", "order": "ASC" },
+        { "fieldPath": "created_at", "order": "DESC" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

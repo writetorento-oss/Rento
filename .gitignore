@@ -1,0 +1,11 @@
+node_modules/
+logs/
+.env
+uploads/
+frontend/build/
+frontend/android/.gradle/
+frontend/ios/Pods/
+frontend/android/app/google-services.json
+frontend/android/key.jks
+*.log
+.DS_Store
