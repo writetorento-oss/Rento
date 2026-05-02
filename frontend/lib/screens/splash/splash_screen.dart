@@ -26,16 +26,33 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _navigate();
   }
 
-  void _navigate() {
-    Future.delayed(const Duration(milliseconds: 2500), () {
-      if (!mounted) return;
-      final authProvider = context.read<AuthProvider>();
-      if (authProvider.isAuthenticated) {
-        Navigator.pushReplacementNamed(context, '/home');
-      } else {
-        Navigator.pushReplacementNamed(context, '/login');
-      }
-    });
+  void _navigate() async {
+    final authProvider = context.read<AuthProvider>();
+    
+    // Connectivity test
+    debugPrint('🌐 [CONNECTIVITY] Testing connection to backend...');
+    try {
+      final res = await context.read<AuthProvider>().testConnection();
+      debugPrint('🌐 [CONNECTIVITY] Success: $res');
+    } catch (e) {
+      debugPrint('🌐 [CONNECTIVITY] FAILED: $e');
+    }
+
+    // Start auth initialization check early
+    final authInit = authProvider.initialized;
+    
+    // Wait for the animation to finish
+    await Future.delayed(const Duration(milliseconds: 2000));
+    
+    // Ensure auth is fully initialized
+    await authInit;
+
+    if (!mounted) return;
+    if (authProvider.status == AuthStatus.authenticated) {
+      Navigator.pushReplacementNamed(context, '/home');
+    } else {
+      Navigator.pushReplacementNamed(context, '/login');
+    }
   }
 
   @override
@@ -57,23 +74,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Logo mark
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: AppColors.accent,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'R',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                      ),
-                    ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset(
+                    'assets/icon.png',
+                    width: 100,
+                    height: 100,
+                    fit: BoxFit.cover,
                   ),
                 ),
                 const SizedBox(height: 20),

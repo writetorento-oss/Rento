@@ -45,7 +45,7 @@ const productValidation = [
 // Booking validation rules
 const bookingValidation = [
     body('product_id').trim().notEmpty().withMessage('Product ID is required')
-        .matches(/^(prod|demo)_[a-zA-Z0-9]+$/).withMessage('Invalid product ID'),
+        .matches(/^[a-fA-F0-9]{24}$/).withMessage('Invalid product ID format'),
     body('start_date').isISO8601().withMessage('Invalid start date'),
     body('end_date').isISO8601().withMessage('Invalid end date')
         .custom((value, { req }) => {

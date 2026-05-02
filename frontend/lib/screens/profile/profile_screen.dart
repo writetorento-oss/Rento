@@ -68,6 +68,32 @@ class ProfileScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                  const SizedBox(height: 12),
+                  // Trust Score Badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Color(user?.badgeColor ?? 0xFFFFC107).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Color(user?.badgeColor ?? 0xFFFFC107).withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.shield_outlined, size: 12, color: Color(user?.badgeColor ?? 0xFFFFC107)),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${user?.trustBadge.toUpperCase()} (${user?.trustScore})',
+                          style: TextStyle(
+                            color: Color(user?.badgeColor ?? 0xFFFFC107),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -110,7 +136,7 @@ class ProfileScreen extends StatelessWidget {
                   if (user?.kycStatus == 'not_submitted' ||
                       user?.kycStatus == 'rejected')
                     TextButton(
-                        onPressed: () {},
+                        onPressed: () => Navigator.pushNamed(context, '/kyc'),
                         child: const Text(AppStrings.submitIdProof)),
                 ],
               ),
@@ -127,6 +153,12 @@ class ProfileScreen extends StatelessWidget {
                       Icons.person_outline,
                       AppStrings.editProfile,
                       () => Navigator.pushNamed(context, '/edit-profile')),
+                  const Divider(height: 1),
+                  _settingsTile(
+                      context,
+                      Icons.chat_bubble_outline,
+                      'Messages',
+                      () => Navigator.pushNamed(context, '/chat-list')),
                   const Divider(height: 1),
                   _settingsTile(
                       context,

@@ -35,6 +35,7 @@ class AppStrings {
     'Books',
     'Tools',
     'Appliances',
+    'Others',
   ];
 
   // Product

@@ -31,11 +31,13 @@ class ProductProvider extends ChangeNotifier {
 
   // Apply category filter to display
   void _applyFilter() {
-    if (_selectedCategory == 'All') {
+    final search = _selectedCategory.toLowerCase();
+    if (search == 'all') {
       _filteredProducts = List.from(_allProducts);
     } else {
-      _filteredProducts =
-          _allProducts.where((p) => p.category == _selectedCategory).toList();
+      _filteredProducts = _allProducts
+          .where((p) => p.category.toLowerCase() == search)
+          .toList();
     }
     notifyListeners();
   }
@@ -94,7 +96,7 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final res = await _api.getProduct(id);
-      final data = res['data'] as Map<String, dynamic>? ?? res;
+      final data = res['product'] as Map<String, dynamic>? ?? res['data'] as Map<String, dynamic>? ?? res;
       _selectedProduct = ProductModel.fromJson(data);
     } on ApiException catch (e) {
       _error = e.message;
@@ -124,6 +126,50 @@ class ProductProvider extends ChangeNotifier {
     } catch (_) {
       _error = 'Failed to create product';
       return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  List<ProductModel> _myProducts = [];
+  List<ProductModel> get myProducts => _myProducts;
+
+  Future<void> loadMyProducts() async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final res = await _api.getMyProducts();
+      _myProducts = (res['products'] as List<dynamic>? ?? [])
+          .map((e) => ProductModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on ApiException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Failed to load your products';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteProduct(String id) async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      await _api.deleteProduct(id);
+      _allProducts.removeWhere((p) => p.id == id);
+      _myProducts.removeWhere((p) => p.id == id);
+      _applyFilter();
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
+    } catch (_) {
+      _error = 'Failed to delete product';
+      return false;
     } finally {
       _isLoading = false;
       notifyListeners();

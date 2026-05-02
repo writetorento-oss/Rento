@@ -7,6 +7,7 @@ frontend/android/.gradle/
 frontend/ios/Pods/
 frontend/android/app/google-services.json
 frontend/android/key.jks
-config/firebase-service-account.json.json
+config/firebase-service-account.json
 *.log
 .DS_Store
+frontend/analysis_output*.txt

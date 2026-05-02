@@ -1,214 +1,258 @@
 /**
- * Bookings API Routes - Production Hardened
- * POST /bookings - Create new booking
- * GET /bookings/:userId - Get bookings for a user
+ * Bookings API Routes — Mongoose/MongoDB
+ * POST   /api/bookings         — Create new booking
+ * GET    /api/bookings/:userId  — Get bookings for a user
+ * GET    /api/bookings/:id/details — Get single booking
+ * PUT    /api/bookings/:id/cancel  — Cancel a booking
  */
 
 const express = require('express');
 const router = express.Router();
-const { v4: uuidv4 } = require('uuid');
-const { verifyToken } = require('../middleware/auth');
-const { asyncHandler, successResponse, errorResponse } = require('../middleware/errorHandler');
-const { bookingValidation } = require('../middleware/validators');
+const mongoose = require('mongoose');
+const Booking = require('../models/Booking');
+const Product = require('../models/Product');
+const Notification = require('../models/Notification');
+const { updateTrustScore } = require('../utils/trustScore');
+const { verifyToken, optionalAuth } = require('../middleware/auth');
 const { logger } = require('../services/logger');
-
-// Booking expiry time in minutes
-const BOOKING_EXPIRY_MINUTES = parseInt(process.env.BOOKING_EXPIRY_MINUTES) || 30;
 
 /**
  * POST /api/bookings
- * Create a new booking with validation and overlap prevention
+ * Create a new booking
  */
-router.post('/', verifyToken, bookingValidation, asyncHandler(async (req, res) => {
-    // Demo mode
-    if (req.isDemoMode) {
+router.post('/', verifyToken, async (req, res) => {
+    try {
         const { product_id, start_date, end_date } = req.body;
+        const renterId = req.user.uid;
+
+        if (!product_id || !start_date || !end_date) {
+            return res.status(400).json({ error: 'Missing required fields: product_id, start_date, end_date' });
+        }
+
+        // Validate dates
         const startDate = new Date(start_date);
         const endDate = new Date(end_date);
-        const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)) || 1;
-        
-        const demoBooking = {
-            id: 'book_' + Date.now().toString(36),
-            product_id,
-            renter_id: 'demo_user',
-            owner_id: 'demo_owner',
-            start_date,
-            end_date,
-            days,
-            rental_amount: 500 * days,
-            deposit: 5000,
-            total_amount: 500 * days + 5000,
-            status: 'booking_created',
-            created_at: new Date().toISOString()
-        };
-        
-        return successResponse(res, { 
-            booking: demoBooking,
-            payment_required: {
-                total_amount: demoBooking.total_amount,
-                rental_amount: demoBooking.rental_amount,
-                deposit: demoBooking.deposit
-            }
-        }, 201);
-    }
+        const now = new Date();
 
-    const { product_id, start_date, end_date } = req.body;
-    const renterId = req.user.uid;
-
-    // Validate dates - cannot book past dates
-    const now = new Date();
-    const startDate = new Date(start_date);
-    const endDate = new Date(end_date);
-
-    if (startDate < now) {
-        return errorResponse(res, 'Cannot book past dates', 'PAST_DATE', 400);
-    }
-
-    // Get product details
-    const productDoc = await req.db.collection('products').doc(product_id).get();
-
-    if (!productDoc.exists) {
-        return errorResponse(res, 'Product not found', 'PRODUCT_NOT_FOUND', 404);
-    }
-
-    const product = productDoc.data();
-
-    // Check ownership
-    if (product.owner_id === renterId) {
-        return errorResponse(res, 'Cannot book your own product', 'OWN_PRODUCT', 400);
-    }
-
-    // Check availability
-    if (product.status !== 'available') {
-        return errorResponse(res, 'Product is not available', 'PRODUCT_UNAVAILABLE', 400);
-    }
-
-    // Calculate duration and amount
-    const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-
-    if (days < 1) {
-        return errorResponse(res, 'Minimum rental period is 1 day', 'MIN_DURATION', 400);
-    }
-
-    const rentalAmount = product.price_per_day * days;
-    const securityDeposit = product.deposit || 0;
-    const totalAmount = rentalAmount + securityDeposit;
-
-    // Generate booking ID
-    const bookingId = 'book_' + uuidv4().substring(0, 8);
-
-    // Create booking object
-    const booking = {
-        id: bookingId,
-        product_id,
-        product_title: product.title,
-        renter_id: renterId,
-        owner_id: product.owner_id,
-        start_date: startDate.toISOString(),
-        end_date: endDate.toISOString(),
-        days,
-        rental_amount: rentalAmount,
-        deposit: securityDeposit,
-        total_amount: totalAmount,
-        status: 'booking_created',
-        expires_at: new Date(Date.now() + BOOKING_EXPIRY_MINUTES * 60 * 1000).toISOString(),
-        otp: null,
-        created_at: new Date().toISOString()
-    };
-
-    await req.db.collection('bookings').doc(bookingId).set(booking);
-
-    logger.info('Booking created', { bookingId, productId: product_id, renterId });
-
-    successResponse(res, {
-        booking,
-        payment_required: {
-            total_amount: totalAmount,
-            rental_amount: rentalAmount,
-            deposit: securityDeposit,
-            expires_at: booking.expires_at
+        if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+            return res.status(400).json({ error: 'Invalid date format' });
         }
-    }, 201);
-}));
+        if (endDate <= startDate) {
+            return res.status(400).json({ error: 'End date must be after start date' });
+        }
+
+        // Get product
+        const product = await Product.findById(product_id);
+        if (!product) {
+            return res.status(404).json({ error: 'Product not found', code: 'PRODUCT_NOT_FOUND' });
+        }
+
+        // Check ownership
+        if (product.owner_id.toString() === renterId) {
+            return res.status(400).json({ error: 'Cannot book your own product', code: 'OWN_PRODUCT' });
+        }
+
+        // Check availability
+        if (product.status !== 'available') {
+            return res.status(400).json({ error: 'Product is not available', code: 'PRODUCT_UNAVAILABLE' });
+        }
+
+        // Check for double booking
+        const overlapping = await Booking.findOne({
+            product_id: product_id,
+            status: { $nin: ['cancelled', 'expired'] },
+            $or: [
+                { start_date: { $lte: endDate }, end_date: { $gte: startDate } }
+            ]
+        });
+
+        if (overlapping) {
+            return res.status(400).json({ error: 'Product is already booked for these dates', code: 'DOUBLE_BOOKING' });
+        }
+
+        // Calculate pricing
+        const days = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
+        const rentalAmount = product.price_per_day * days;
+        const deposit = product.deposit || 0;
+        const totalAmount = rentalAmount + deposit;
+
+        const booking = new Booking({
+            product_id: product._id,
+            product_title: product.title,
+            renter_id: renterId,
+            owner_id: product.owner_id,
+            start_date: startDate,
+            end_date: endDate,
+            days,
+            rental_amount: rentalAmount,
+            deposit,
+            total_amount: totalAmount,
+            status: 'pending',
+            paymentStatus: 'pending',
+            depositAmount: deposit,
+            commissionAmount: Math.round(rentalAmount * 0.10), // Default 10%
+            expires_at: new Date(Date.now() + 30 * 60 * 1000), // 30 min
+        });
+
+        await booking.save();
+
+        // Create notification for owner
+        await Notification.create({
+            user_id: product.owner_id,
+            title: 'New Booking Request',
+            body: `${product.title} has been booked for ${days} day(s).`,
+            type: 'booking',
+            related_id: booking._id.toString(),
+        });
+
+        // Trigger Push Notification
+        const { sendPushNotification } = require('../services/notification.service');
+        sendPushNotification(
+            product.owner_id,
+            'New Booking Request 📦',
+            `Someone wants to rent your "${product.title}" for ${days} days. Tap to review!`,
+            { type: 'booking', booking_id: booking._id.toString() }
+        );
+
+        logger.info('Booking created', { bookingId: booking._id, productId: product_id, renterId });
+
+        res.status(201).json({
+            success: true,
+            data: {
+                booking: booking.toJSON(),
+                payment_required: {
+                    total_amount: totalAmount,
+                    rental_amount: rentalAmount,
+                    deposit,
+                    expires_at: booking.expires_at.toISOString(),
+                }
+            }
+        });
+    } catch (error) {
+        console.error('Create booking error:', error);
+        if (error.kind === 'ObjectId') {
+            return res.status(400).json({ error: 'Invalid product ID' });
+        }
+        res.status(500).json({ error: 'Server error' });
+    }
+});
 
 /**
- * GET /api/bookings/:userId
- * Get bookings for a user
+ * GET /api/bookings/user
+ * Get bookings where current user is the RENTER
  */
-router.get('/:userId', verifyToken, asyncHandler(async (req, res) => {
-    const { userId } = req.params;
-    const { role, limit = 20, offset = 0 } = req.query;
+router.get('/user', verifyToken, async (req, res) => {
+    try {
+        const { status, limit = 50, offset = 0 } = req.query;
+        let query = { renter_id: req.user.uid };
+        if (status) query.status = status;
 
-    // Demo mode
-    if (req.isDemoMode) {
-        const demoBookings = [
-            { id: 'book_1', product_id: 'demo_1', product_title: 'Canon EOS R5', status: 'active_rental', days: 2, total_amount: 3000, created_at: new Date().toISOString() },
-            { id: 'book_2', product_id: 'demo_2', product_title: 'Mountain Bike', status: 'completed', days: 1, total_amount: 500, created_at: new Date().toISOString() }
-        ];
-        return successResponse(res, { bookings: demoBookings, count: demoBookings.length });
+        const bookings = await Booking.find(query)
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100));
+
+        res.json({ success: true, data: { bookings: bookings.map(b => b.toJSON()), count: bookings.length } });
+    } catch (error) {
+        console.error('Get user bookings error:', error);
+        res.status(500).json({ error: 'Server error' });
     }
+});
 
-    if (req.user.uid !== userId) {
-        return errorResponse(res, 'Unauthorized', 'UNAUTHORIZED', 403);
+/**
+ * GET /api/bookings/owner
+ * Get bookings where current user is the OWNER
+ */
+router.get('/owner', verifyToken, async (req, res) => {
+    try {
+        const { status, limit = 50, offset = 0 } = req.query;
+        let query = { owner_id: req.user.uid };
+        if (status) query.status = status;
+
+        const bookings = await Booking.find(query)
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100));
+
+        res.json({ success: true, data: { bookings: bookings.map(b => b.toJSON()), count: bookings.length } });
+    } catch (error) {
+        console.error('Get owner bookings error:', error);
+        res.status(500).json({ error: 'Server error' });
     }
+});
 
-    let bookingsRef = req.db.collection('bookings');
+/**
+ * GET /api/bookings/:id/details
+ * Get single booking details
+ */
+router.get('/:id/details', verifyToken, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
 
-    if (role === 'owner') {
-        bookingsRef = bookingsRef.where('owner_id', '==', userId);
-    } else if (role === 'renter') {
-        bookingsRef = bookingsRef.where('renter_id', '==', userId);
+        // Only renter or owner can view
+        const uid = req.user.uid;
+        if (booking.renter_id.toString() !== uid && booking.owner_id.toString() !== uid) {
+            return res.status(403).json({ error: 'Unauthorized', code: 'UNAUTHORIZED' });
+        }
+
+        res.json({ success: true, data: { booking: booking.toJSON() } });
+    } catch (error) {
+        if (error.kind === 'ObjectId') {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+        console.error('Get booking details error:', error);
+        res.status(500).json({ error: 'Server error' });
     }
-
-    const snapshot = await bookingsRef
-        .orderBy('created_at', 'desc')
-        .limit(Math.min(parseInt(limit), 100))
-        .get();
-
-    let bookings = [];
-    snapshot.forEach(doc => {
-        bookings.push({ id: doc.id, ...doc.data() });
-    });
-
-    successResponse(res, { bookings, count: bookings.length });
-}));
+});
 
 /**
  * PUT /api/bookings/:id/cancel
- * Cancel a booking
+ * Cancel a booking (only if status is booking_created)
  */
-router.put('/:id/cancel', verifyToken, asyncHandler(async (req, res) => {
-    const { id } = req.params;
+router.put('/:id/cancel', verifyToken, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
 
-    // Demo mode
-    if (req.isDemoMode) {
-        return successResponse(res, { message: 'Booking cancelled' });
+        if (booking.renter_id.toString() !== req.user.uid) {
+            return res.status(403).json({ error: 'Only renter can cancel', code: 'UNAUTHORIZED' });
+        }
+
+        if (booking.status !== 'pending') {
+            return res.status(400).json({ error: 'Cannot cancel after payment', code: 'ALREADY_PAID' });
+        }
+
+        booking.status = 'cancelled';
+        booking.cancelled_at = new Date();
+        await booking.save();
+
+        // Notify owner
+        await Notification.create({
+            user_id: booking.owner_id,
+            title: 'Booking Cancelled',
+            body: `Booking for "${booking.product_title}" has been cancelled.`,
+            type: 'booking',
+            related_id: booking._id.toString(),
+        });
+
+        logger.info('Booking cancelled', { bookingId: req.params.id });
+
+        // Update Trust Score (Negative impact for cancelling)
+        await updateTrustScore(booking.renter_id, 'BOOKING_CANCELLED', booking._id.toString());
+
+        res.json({ success: true, data: { message: 'Booking cancelled', booking: booking.toJSON() } });
+    } catch (error) {
+        if (error.kind === 'ObjectId') {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+        console.error('Cancel booking error:', error);
+        res.status(500).json({ error: 'Server error' });
     }
-
-    const bookingDoc = await req.db.collection('bookings').doc(id).get();
-
-    if (!bookingDoc.exists) {
-        return errorResponse(res, 'Booking not found', 'BOOKING_NOT_FOUND', 404);
-    }
-
-    const booking = bookingDoc.data();
-
-    if (booking.renter_id !== req.user.uid) {
-        return errorResponse(res, 'Only renter can cancel', 'UNAUTHORIZED', 403);
-    }
-
-    if (booking.status !== 'booking_created') {
-        return errorResponse(res, 'Cannot cancel after payment', 'ALREADY_PAID', 400);
-    }
-
-    await req.db.collection('bookings').doc(id).update({
-        status: 'cancelled',
-        cancelled_at: new Date().toISOString()
-    });
-
-    logger.info('Booking cancelled', { bookingId: id });
-
-    successResponse(res, { message: 'Booking cancelled' });
-}));
+});
 
 module.exports = router;

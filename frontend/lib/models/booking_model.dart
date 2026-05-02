@@ -15,6 +15,10 @@ class BookingModel {
   final String? paymentId;
   final String? razorpayOrderId;
   final String? expiresAt;
+  final String? paymentStatus;
+  final String? orderId;
+  final double? depositAmount;
+  final double? commissionAmount;
 
   const BookingModel({
     required this.id,
@@ -33,6 +37,10 @@ class BookingModel {
     this.paymentId,
     this.razorpayOrderId,
     this.expiresAt,
+    this.paymentStatus,
+    this.orderId,
+    this.depositAmount,
+    this.commissionAmount,
   });
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
@@ -53,12 +61,16 @@ class BookingModel {
       paymentId: json['payment_id'] as String?,
       razorpayOrderId: json['razorpay_order_id'] as String?,
       expiresAt: json['expires_at'] as String?,
+      paymentStatus: json['paymentStatus'] as String?,
+      orderId: json['orderId'] as String?,
+      depositAmount: (json['depositAmount'] as num?)?.toDouble(),
+      commissionAmount: (json['commissionAmount'] as num?)?.toDouble(),
     );
   }
 
-  bool get isPendingPayment => status == 'booking_created';
-  bool get isPaid => status == 'payment_done';
-  bool get isActive => status == 'active_rental';
-  bool get isCompleted => status == 'completed' || status == 'returned';
-  bool get isCancelled => status == 'cancelled' || status == 'expired';
+  bool get isPendingPayment => status == 'pending';
+  bool get isPaid => status == 'paid';
+  bool get isActive => status == 'active';
+  bool get isCompleted => status == 'completed';
+  bool get isCancelled => status == 'cancelled';
 }

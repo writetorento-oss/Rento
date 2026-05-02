@@ -61,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {},
+            onPressed: () => Navigator.pushNamed(context, '/notifications'),
           ),
           if (user != null)
             Padding(
@@ -70,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 radius: 16,
                 backgroundColor: AppColors.accentSubtle,
                 child: Text(
-                  (user.displayNameOrPhone).substring(0, 1).toUpperCase(),
+                  (user.displayNameOrPhone.isNotEmpty ? user.displayNameOrPhone[0] : '?').toUpperCase(),
                   style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
                 ),
               ),

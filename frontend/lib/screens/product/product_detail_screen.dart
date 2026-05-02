@@ -8,7 +8,6 @@ import '../../core/utils/currency_utils.dart';
 import '../../core/utils/date_utils.dart';
 import '../../models/product_model.dart';
 import '../../providers/product_provider.dart';
-import '../../providers/booking_provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../widgets/rento_button.dart';
 import '../../widgets/rento_card.dart';
@@ -168,13 +167,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                   children: [
                                     const Icon(Icons.date_range_outlined, color: AppColors.textSecondary, size: 20),
                                     const SizedBox(width: 12),
-                                    Text(
-                                      _startDate == null
-                                          ? 'Tap to choose dates'
-                                          : '${RentoDateUtils.display(_startDate!)}  →  ${RentoDateUtils.display(_endDate!)}',
-                                      style: TextStyle(
-                                        color: _startDate != null ? AppColors.textPrimary : AppColors.textSecondary,
-                                        fontSize: 14,
+                                    Expanded(
+                                      child: Text(
+                                        _startDate == null
+                                            ? 'Tap to choose dates'
+                                            : '${RentoDateUtils.display(_startDate!)}  →  ${RentoDateUtils.display(_endDate!)}',
+                                        style: TextStyle(
+                                          color: _startDate != null ? AppColors.textPrimary : AppColors.textSecondary,
+                                          fontSize: 14,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     const Spacer(),
@@ -212,6 +214,65 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             Text('About this item', style: theme.textTheme.titleLarge),
                             const SizedBox(height: 8),
                             Text(product.description, style: theme.textTheme.bodyMedium?.copyWith(height: 1.6)),
+                            const SizedBox(height: 32),
+
+                            // Owner section
+                            Text('Owner', style: theme.textTheme.titleLarge),
+                            const SizedBox(height: 12),
+                            RentoCard(
+                              child: Row(
+                                children: [
+                                  const CircleAvatar(
+                                    backgroundColor: AppColors.surface,
+                                    child: Icon(Icons.person, color: AppColors.textDisabled),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(product.ownerName.isNotEmpty ? product.ownerName : 'Verified Owner', style: theme.textTheme.titleMedium),
+                                            if (product.isKycVerified) ...[
+                                              const SizedBox(width: 4),
+                                              const Icon(Icons.verified, size: 16, color: AppColors.accent),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          children: [
+                                            Icon(Icons.shield, size: 10, color: Color(product.ownerBadgeColor)),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              product.ownerTrustBadge.toUpperCase(),
+                                              style: TextStyle(color: Color(product.ownerBadgeColor), fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Text('Member since 2024', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () {
+                                      Navigator.pushNamed(context, '/chat-detail', arguments: {
+                                        'userId': product.ownerId,
+                                        'userName': product.ownerName.isNotEmpty ? product.ownerName : 'Owner',
+                                        'productId': product.id,
+                                      });
+                                    },
+                                    icon: const Icon(Icons.chat_bubble_outline, color: AppColors.accent),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: AppColors.accentSubtle,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 100),
                           ],
                         ),
@@ -237,30 +298,57 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   Widget _buildAppBar(ProductModel product) {
     return SliverAppBar(
-      expandedHeight: 280,
+      expandedHeight: 320,
       pinned: true,
       backgroundColor: AppColors.background,
       flexibleSpace: FlexibleSpaceBar(
-        background: product.thumbnailUrl.isNotEmpty
-            ? CachedNetworkImage(
-                imageUrl: product.thumbnailUrl.startsWith('/') 
-                    ? '${ApiConstants.baseUrl.replaceAll('/api', '')}${product.thumbnailUrl}'
-                    : product.thumbnailUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Shimmer.fromColors(
-                  baseColor: AppColors.shimmerBase,
-                  highlightColor: AppColors.shimmerHighlight,
-                  child: Container(color: AppColors.shimmerBase),
-                ),
-                errorWidget: (_, __, ___) => Container(
-                  color: AppColors.surface,
-                  child: const Icon(Icons.inventory_2_outlined, size: 60, color: AppColors.textDisabled),
-                ),
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (product.images.isNotEmpty)
+              PageView.builder(
+                itemCount: product.images.length,
+                itemBuilder: (context, index) {
+                  final img = product.images[index];
+                  return CachedNetworkImage(
+                    imageUrl: img.startsWith('/') 
+                        ? '${ApiConstants.baseUrl.replaceAll('/api', '')}$img'
+                        : img,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) => Shimmer.fromColors(
+                      baseColor: AppColors.shimmerBase,
+                      highlightColor: AppColors.shimmerHighlight,
+                      child: Container(color: AppColors.shimmerBase),
+                    ),
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppColors.surface,
+                      child: const Icon(Icons.inventory_2_outlined, size: 60, color: AppColors.textDisabled),
+                    ),
+                  );
+                },
               )
-            : Container(
+            else
+              Container(
                 color: AppColors.surface,
                 child: const Icon(Icons.inventory_2_outlined, size: 60, color: AppColors.textDisabled),
               ),
+            
+            // Image indicators could be added here
+            if (product.images.length > 1)
+              Positioned(
+                bottom: 16,
+                right: 16,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.collections_outlined, color: Colors.white, size: 14),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

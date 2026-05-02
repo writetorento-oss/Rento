@@ -3,6 +3,8 @@ import 'core/theme/app_theme.dart';
 import 'models/booking_model.dart';
 import 'models/product_model.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/chat/chat_list_screen.dart';
+import 'screens/chat/chat_screen.dart';
 
 import 'screens/booking/booking_screen.dart';
 import 'screens/home/home_screen.dart';
@@ -11,15 +13,26 @@ import 'screens/payment/payment_screen.dart';
 import 'screens/product/add_product_screen.dart';
 import 'screens/product/product_detail_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/profile/edit_profile_screen.dart';
+import 'screens/profile/my_products_screen.dart';
+import 'screens/settings/settings_screen.dart';
+import 'screens/kyc/kyc_screen.dart';
+import 'screens/support/support_screen.dart';
+import 'screens/notifications/notifications_screen.dart';
 import 'screens/splash/splash_screen.dart';
 
 class RentoApp extends StatelessWidget {
   const RentoApp({super.key});
 
+  static final GlobalKey<ScaffoldMessengerState> messengerKey = GlobalKey<ScaffoldMessengerState>();
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'RENTO',
+      scaffoldMessengerKey: messengerKey,
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       darkTheme: AppTheme.dark,
@@ -62,24 +75,43 @@ class RentoApp extends StatelessWidget {
       case '/orders':
         return _slide(const OrdersScreen());
 
+      case '/booking-detail':
+        return _slide(const OrdersScreen());
+
       case '/profile':
         return _slide(const ProfileScreen());
 
       case '/edit-profile':
-        // Reuse ProfileScreen for edit profile (can be differentiated)
-        return _slide(const ProfileScreen());
+        return _slide(const EditProfileScreen());
 
       case '/my-rentals':
-        // Reuse OrdersScreen for my rentals
-        return _slide(const OrdersScreen());
+        return _slide(const OrdersScreen(initialTab: 0));
 
       case '/my-products':
-        // Reuse OrdersScreen for my products (can be differentiated)
-        return _slide(const OrdersScreen());
+        return _slide(const MyProductsScreen());
 
       case '/settings':
-        // Reuse ProfileScreen for settings (can be differentiated)
-        return _slide(const ProfileScreen());
+        return _slide(const SettingsScreen());
+
+      case '/kyc':
+        return _slide(const KycScreen());
+
+      case '/support':
+        return _slide(const SupportScreen());
+
+      case '/notifications':
+        return _slide(const NotificationsScreen());
+        
+      case '/chat-list':
+        return _slide(const ChatListScreen());
+
+      case '/chat-detail':
+        final args = settings.arguments as Map<String, dynamic>;
+        return _slide(ChatScreen(
+          otherUserId: args['userId'],
+          otherUserName: args['userName'],
+          productId: args['productId'],
+        ));
 
       default:
         return _fade(const HomeScreen());

@@ -5,7 +5,12 @@ const productSchema = new mongoose.Schema({
     description: { type: String },
     price_per_day: { type: Number, required: true },
     deposit: { type: Number, default: 0 },
-    category: { type: String, required: true },
+    category: { 
+        type: String, 
+        required: true,
+        enum: ["Electronics", "Vehicles", "Furniture", "Clothing", "Sports", "Books", "Tools", "Appliances", "Others"],
+        trim: true
+    },
     images: [{ type: String }],
     owner_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     status: { type: String, default: 'available' }

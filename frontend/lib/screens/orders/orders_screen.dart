@@ -11,7 +11,8 @@ import '../../widgets/booking_status_chip.dart';
 import '../../widgets/rento_card.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  final int initialTab;
+  const OrdersScreen({super.key, this.initialTab = 0});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -23,10 +24,11 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl = TabController(length: 2, vsync: this, initialIndex: widget.initialTab);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final uid = context.read<AuthProvider>().userModel?.uid;
-      if (uid != null) context.read<BookingProvider>().loadUserBookings(uid);
+      final p = context.read<BookingProvider>();
+      p.loadUserBookings();
+      p.loadOwnerBookings(); // Load both to populate tabs
     });
   }
 
@@ -38,8 +40,6 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final uid = context.watch<AuthProvider>().userModel?.uid ?? '';
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -62,7 +62,10 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
                   Text(provider.error!, style: const TextStyle(color: AppColors.textSecondary)),
                   const SizedBox(height: 12),
                   TextButton(
-                    onPressed: () => provider.loadUserBookings(uid),
+                    onPressed: () {
+                      provider.loadUserBookings();
+                      provider.loadOwnerBookings();
+                    },
                     child: const Text(AppStrings.tryAgain),
                   ),
                 ],
@@ -72,8 +75,8 @@ class _OrdersScreenState extends State<OrdersScreen> with SingleTickerProviderSt
           return TabBarView(
             controller: _tabCtrl,
             children: [
-              _BookingList(bookings: provider.bookingsAsRenter(uid), emptyLabel: AppStrings.noBookingsYet),
-              _BookingList(bookings: provider.bookingsAsOwner(uid), emptyLabel: 'No listings booked yet'),
+              _BookingList(bookings: provider.rentals, emptyLabel: AppStrings.noBookingsYet),
+              _BookingList(bookings: provider.listings, emptyLabel: 'No listings booked yet'),
             ],
           );
         },

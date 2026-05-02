@@ -44,14 +44,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
     setState(() { _isLoading = true; _error = null; });
     try {
       final res = await _api.createPaymentOrder(widget.booking.id);
-      final order = res['data']['order'] as Map<String, dynamic>;
+      final data = res['data'] as Map<String, dynamic>;
       final user = context.read<AuthProvider>().userModel;
 
       final options = {
-        'key': 'rzp_test_SjjD3IQLEvHAxG',
-        'amount': order['amount'],
-        'order_id': order['id'],
-        'currency': order['currency'] ?? 'INR',
+        'key': data['key_id'] ?? 'rzp_test_SkXZKioIKEmccO',
+        'amount': data['amount'],
+        'order_id': data['orderId'],
+        'currency': data['currency'] ?? 'INR',
         'name': 'RENTO',
         'description': 'Rental: ${widget.booking.productTitle}',
         'prefill': {
@@ -69,10 +69,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   Future<void> _handleSuccess(PaymentSuccessResponse response) async {
+    if (!mounted) return;
     setState(() { _isLoading = true; });
     try {
       await _api.verifyPayment({
-        'booking_id': widget.booking.id,
         'razorpay_payment_id': response.paymentId,
         'razorpay_order_id': response.orderId,
         'razorpay_signature': response.signature,

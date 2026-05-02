@@ -58,7 +58,9 @@ class BookingScreen extends StatelessWidget {
                         Text(product.title, style: theme.textTheme.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 4),
                         Text(
-                          product.category[0].toUpperCase() + product.category.substring(1),
+                          product.category.isNotEmpty
+                              ? product.category[0].toUpperCase() + product.category.substring(1)
+                              : 'Other',
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
@@ -150,6 +152,12 @@ class BookingScreen extends StatelessWidget {
     );
     if (!context.mounted) return;
     if (booking != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Booking request created successfully!'), backgroundColor: AppColors.success),
+      );
+      // Wait a moment for the snackbar
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!context.mounted) return;
       Navigator.pushNamed(context, '/payment', arguments: booking);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

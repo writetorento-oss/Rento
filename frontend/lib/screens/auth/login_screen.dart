@@ -13,12 +13,14 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _isLogin = true;
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
     super.dispose();
@@ -35,7 +37,12 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_isLogin) {
       success = await authProvider.login(email, pass);
     } else {
-      success = await authProvider.signUp(email, pass);
+      final name = _nameCtrl.text.trim();
+      if (name.isEmpty) {
+        _showError('Please enter your full name');
+        return;
+      }
+      success = await authProvider.signUp(email, pass, name: name);
     }
 
     if (!mounted) return;
@@ -82,6 +89,24 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 40),
                 Text(_isLogin ? 'Login to\nRENTO' : 'Sign Up for\nRENTO', style: theme.textTheme.displayLarge),
                 const SizedBox(height: 48),
+                
+                if (!_isLogin) ...[
+                  Text('Full Name', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _nameCtrl,
+                    style: theme.textTheme.titleMedium,
+                    decoration: InputDecoration(
+                      hintText: 'John Doe',
+                      hintStyle: const TextStyle(color: AppColors.textDisabled),
+                      filled: true,
+                      fillColor: AppColors.surface,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    ),
+                    validator: (v) => !_isLogin && v!.isEmpty ? 'Enter name' : null,
+                  ),
+                  const SizedBox(height: 20),
+                ],
 
                 Text('Email Address', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 10),

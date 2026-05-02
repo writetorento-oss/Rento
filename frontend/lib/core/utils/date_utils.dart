@@ -24,7 +24,9 @@ class RentoDateUtils {
 
   /// Days between two dates
   static int daysBetween(DateTime start, DateTime end) {
-    return end.difference(start).inDays.abs().clamp(1, 9999);
+    final diff = end.difference(start);
+    // Use seconds to handle partial days accurately
+    return (diff.inSeconds / 86400).ceil().clamp(1, 9999);
   }
 
   /// "15 Jan – 20 Jan" range label

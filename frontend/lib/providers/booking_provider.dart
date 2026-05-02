@@ -5,35 +5,47 @@ import '../models/booking_model.dart';
 class BookingProvider extends ChangeNotifier {
   final ApiService _api = ApiService();
 
-  List<BookingModel> _bookings = [];
+  List<BookingModel> _rentals = [];
+  List<BookingModel> _listings = [];
   BookingModel? _currentBooking;
   bool _isLoading = false;
   String? _error;
 
-  List<BookingModel> get bookings => _bookings;
+  List<BookingModel> get rentals => _rentals;
+  List<BookingModel> get listings => _listings;
   BookingModel? get currentBooking => _currentBooking;
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  List<BookingModel> bookingsAsRenter(String uid) =>
-      _bookings.where((b) => b.renterId == uid).toList();
-
-  List<BookingModel> bookingsAsOwner(String uid) =>
-      _bookings.where((b) => b.ownerId == uid).toList();
-
-  Future<void> loadUserBookings(String userId) async {
+  Future<void> loadUserBookings() async {
     _setLoading(true);
     _error = null;
     try {
-      final res = await _api.getUserBookings(userId);
-      final list = (res['data']?['bookings'] as List<dynamic>? ?? [])
+      final res = await _api.getUserBookings();
+      _rentals = (res['data']?['bookings'] as List<dynamic>? ?? [])
           .map((e) => BookingModel.fromJson(e as Map<String, dynamic>))
           .toList();
-      _bookings = list;
     } on ApiException catch (e) {
       _error = e.message;
     } catch (_) {
-      _error = 'Failed to load bookings';
+      _error = 'Failed to load rentals';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<void> loadOwnerBookings() async {
+    _setLoading(true);
+    _error = null;
+    try {
+      final res = await _api.getOwnerBookings();
+      _listings = (res['data']?['bookings'] as List<dynamic>? ?? [])
+          .map((e) => BookingModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on ApiException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Failed to load listings';
     } finally {
       _setLoading(false);
     }
@@ -54,7 +66,7 @@ class BookingProvider extends ChangeNotifier {
       });
       final booking = BookingModel.fromJson(res['data']['booking'] as Map<String, dynamic>);
       _currentBooking = booking;
-      _bookings.insert(0, booking);
+      _rentals.insert(0, booking); // New booking is always a rental for the creator
       return booking;
     } on ApiException catch (e) {
       _error = e.message;
@@ -72,10 +84,19 @@ class BookingProvider extends ChangeNotifier {
     _error = null;
     try {
       await _api.cancelBooking(bookingId);
-      _bookings = _bookings.map((b) {
+      
+      // Update in rentals if present
+      _rentals = _rentals.map((b) {
         if (b.id == bookingId) return BookingModel.fromJson({...b.toMinJson(), 'status': 'cancelled'});
         return b;
       }).toList();
+      
+      // Update in listings if present
+      _listings = _listings.map((b) {
+        if (b.id == bookingId) return BookingModel.fromJson({...b.toMinJson(), 'status': 'cancelled'});
+        return b;
+      }).toList();
+      
       return true;
     } on ApiException catch (e) {
       _error = e.message;
