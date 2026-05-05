@@ -92,6 +92,7 @@ router.post('/generate-otp', verifyToken, handoverValidation, asyncHandler(async
     // In production, send OTP via SMS. Here we return for demo.
     successResponse(res, {
         booking_id,
+        otp,
         otp_expires_in: '15 minutes',
         message: 'Share OTP with renter for pickup'
     });
@@ -226,6 +227,7 @@ router.post('/resend-otp', verifyToken, handoverValidation, asyncHandler(async (
     logger.info('OTP resent', { bookingId: booking_id });
 
     successResponse(res, {
+        otp,
         message: 'OTP sent',
         otp_expires_in: '15 minutes'
     });

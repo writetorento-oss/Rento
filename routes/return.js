@@ -51,10 +51,9 @@ router.post('/return-item', verifyToken, returnValidation, asyncHandler(async (r
 
     await returnData.save();
 
-    // We stay in 'active' status but return is initiated
-    // or we can set to 'completed' if we want immediate.
-    // Let's keep it 'active' until confirmed by owner.
+    booking.status = 'return_pending';
     booking.return_id = returnData._id;
+    booking.return_pending_at = now;
     await booking.save();
 
     await Product.findByIdAndUpdate(booking.product_id, {
@@ -83,8 +82,12 @@ router.post('/confirm-return', verifyToken, confirmReturnValidation, asyncHandle
         return errorResponse(res, 'Only owner can confirm', 'UNAUTHORIZED', 403);
     }
 
-    if (booking.status !== 'active') {
-        return errorResponse(res, 'Return not pending or active', 'INVALID_STATUS', 400);
+    if (booking.status !== 'return_pending') {
+        return errorResponse(res, 'Booking must be awaiting return confirmation', 'INVALID_STATUS', 400);
+    }
+
+    if (!booking.return_id) {
+        return errorResponse(res, 'Return has not been initiated by the renter', 'RETURN_NOT_INITIATED', 400);
     }
 
     const confirmedAt = new Date();

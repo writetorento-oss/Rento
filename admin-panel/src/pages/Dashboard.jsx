@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../api';
 import { Users, ShoppingBag, CreditCard, AlertTriangle } from 'lucide-react';
 
@@ -11,21 +11,14 @@ const Dashboard = () => {
   });
 
   useEffect(() => {
-    // In a real app, you'd have a specific /stats endpoint
-    // For now, I'll fetch lists to get counts
     const fetchStats = async () => {
       try {
-        const [users, bookings, payments, disputes] = await Promise.all([
-          api.get('/users'),
-          api.get('/bookings'),
-          api.get('/payments'),
-          api.get('/disputes')
-        ]);
+        const res = await api.get('/stats');
         setStats({
-          totalUsers: users.data.data.users.length,
-          totalBookings: bookings.data.data.bookings.length,
-          totalPayments: payments.data.data.payments.length,
-          openDisputes: disputes.data.data.disputes.filter(d => d.status === 'open').length
+          totalUsers: res.data.data.totalUsers,
+          totalBookings: res.data.data.totalBookings,
+          totalPayments: res.data.data.totalPayments,
+          openDisputes: res.data.data.openDisputes
         });
       } catch (err) {
         console.error(err);
@@ -37,7 +30,7 @@ const Dashboard = () => {
   const statCards = [
     { name: 'Total Users', value: stats.totalUsers, icon: Users, color: '#3b82f6' },
     { name: 'Total Bookings', value: stats.totalBookings, icon: ShoppingBag, color: '#f43f5e' },
-    { name: 'Total Revenue', value: stats.totalPayments, icon: CreditCard, color: '#10b981' },
+    { name: 'Payment Records', value: stats.totalPayments, icon: CreditCard, color: '#10b981' },
     { name: 'Open Disputes', value: stats.openDisputes, icon: AlertTriangle, color: '#f59e0b' },
   ];
 

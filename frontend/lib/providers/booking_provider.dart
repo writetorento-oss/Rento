@@ -64,9 +64,12 @@ class BookingProvider extends ChangeNotifier {
         'start_date': startDate.toUtc().toIso8601String(),
         'end_date': endDate.toUtc().toIso8601String(),
       });
-      final booking = BookingModel.fromJson(res['data']['booking'] as Map<String, dynamic>);
+      final booking =
+          BookingModel.fromJson(res['data']['booking'] as Map<String, dynamic>);
       _currentBooking = booking;
-      _rentals.insert(0, booking); // New booking is always a rental for the creator
+      _rentals.insert(
+          0, booking); // New booking is always a rental for the creator
+      notifyListeners();
       return booking;
     } on ApiException catch (e) {
       _error = e.message;
@@ -84,19 +87,21 @@ class BookingProvider extends ChangeNotifier {
     _error = null;
     try {
       await _api.cancelBooking(bookingId);
-      
-      // Update in rentals if present
-      _rentals = _rentals.map((b) {
-        if (b.id == bookingId) return BookingModel.fromJson({...b.toMinJson(), 'status': 'cancelled'});
-        return b;
-      }).toList();
-      
-      // Update in listings if present
-      _listings = _listings.map((b) {
-        if (b.id == bookingId) return BookingModel.fromJson({...b.toMinJson(), 'status': 'cancelled'});
-        return b;
-      }).toList();
-      
+
+      // Update status in-place — no list reconstruction
+      for (int i = 0; i < _rentals.length; i++) {
+        if (_rentals[i].id == bookingId) {
+          _rentals[i] = _rentals[i].copyWith(status: 'cancelled');
+          break;
+        }
+      }
+      for (int i = 0; i < _listings.length; i++) {
+        if (_listings[i].id == bookingId) {
+          _listings[i] = _listings[i].copyWith(status: 'cancelled');
+          break;
+        }
+      }
+      notifyListeners();
       return true;
     } on ApiException catch (e) {
       _error = e.message;
@@ -109,24 +114,177 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
+  // Returns the generated OTP string so the owner can show it
+  Future<String?> generateOtp(String bookingId) async {
+    try {
+      final res = await _api.generateOtp(bookingId);
+      return res['data']?['otp'] as String?;
+    } catch (e) {
+      _error = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> approveBooking(String bookingId) async {
+    _setLoading(true);
+    _error = null;
+    try {
+      final res = await _api.approveBooking(bookingId);
+      final booking =
+          BookingModel.fromJson(res['data']['booking'] as Map<String, dynamic>);
+      _replaceBooking(booking);
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
+    } catch (_) {
+      _error = 'Failed to approve booking';
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<bool> rejectBooking(String bookingId, {String? reason}) async {
+    _setLoading(true);
+    _error = null;
+    try {
+      final res = await _api.rejectBooking(bookingId, reason: reason);
+      final booking =
+          BookingModel.fromJson(res['data']['booking'] as Map<String, dynamic>);
+      _replaceBooking(booking);
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
+    } catch (_) {
+      _error = 'Failed to reject booking';
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  // Returns true on success — booking moves to 'active'
+  Future<bool> verifyOtp(String bookingId, String otp) async {
+    try {
+      await _api.verifyHandoverOtp(bookingId, otp);
+      for (int i = 0; i < _rentals.length; i++) {
+        if (_rentals[i].id == bookingId) {
+          _rentals[i] = _rentals[i].copyWith(status: 'active');
+          break;
+        }
+      }
+      for (int i = 0; i < _listings.length; i++) {
+        if (_listings[i].id == bookingId) {
+          _listings[i] = _listings[i].copyWith(status: 'active');
+          break;
+        }
+      }
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> initiateReturn(String bookingId) async {
+    try {
+      final res = await _api.returnItem(bookingId);
+      final returnId = res['data']?['return_id']?.toString();
+      _updateBooking(bookingId, status: 'return_pending', returnId: returnId);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> confirmReturn(String bookingId) async {
+    try {
+      await _api
+          .confirmReturn({'booking_id': bookingId, 'damage_observed': false});
+      _updateBooking(bookingId, status: 'completed');
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Called by PaymentScreen after successful Razorpay verification so that
+  /// the orders list reflects the new status immediately, without needing a
+  /// full server round-trip.
+  void markBookingPaid(String bookingId) {
+    _updateBooking(bookingId, status: 'paid', paymentStatus: 'paid');
+    notifyListeners();
+  }
+
   void setCurrentBooking(BookingModel booking) {
     _currentBooking = booking;
     notifyListeners();
   }
 
-  void _setLoading(bool v) { _isLoading = v; notifyListeners(); }
-  void clearError() { _error = null; notifyListeners(); }
-}
+  void _replaceBooking(BookingModel booking) {
+    _currentBooking = booking;
+    _replaceInList(_rentals, booking);
+    _replaceInList(_listings, booking);
+  }
 
-extension _BookingExt on BookingModel {
-  Map<String, dynamic> toMinJson() => {
-    'id': id, 'product_id': productId, 'product_title': productTitle,
-    'renter_id': renterId, 'owner_id': ownerId,
-    'start_date': startDate, 'end_date': endDate,
-    'status': status, 'created_at': createdAt,
-    'days': days, 'rental_amount': rentalAmount,
-    'deposit': deposit, 'total_amount': totalAmount,
-    if (paymentId != null) 'payment_id': paymentId,
-    if (razorpayOrderId != null) 'razorpay_order_id': razorpayOrderId,
-  };
+  void _replaceInList(List<BookingModel> bookings, BookingModel booking) {
+    final index = bookings.indexWhere((item) => item.id == booking.id);
+    if (index >= 0) {
+      bookings[index] = booking;
+    } else {
+      bookings.insert(0, booking);
+    }
+  }
+
+  void _updateBooking(String bookingId,
+      {String? status, String? paymentStatus, String? returnId}) {
+    for (int i = 0; i < _rentals.length; i++) {
+      if (_rentals[i].id == bookingId) {
+        _rentals[i] = _rentals[i].copyWith(
+          status: status,
+          paymentStatus: paymentStatus,
+          returnId: returnId,
+        );
+        break;
+      }
+    }
+    for (int i = 0; i < _listings.length; i++) {
+      if (_listings[i].id == bookingId) {
+        _listings[i] = _listings[i].copyWith(
+          status: status,
+          paymentStatus: paymentStatus,
+          returnId: returnId,
+        );
+        break;
+      }
+    }
+    if (_currentBooking?.id == bookingId) {
+      _currentBooking = _currentBooking?.copyWith(
+        status: status,
+        paymentStatus: paymentStatus,
+        returnId: returnId,
+      );
+    }
+  }
+
+  void _setLoading(bool v) {
+    _isLoading = v;
+    notifyListeners();
+  }
+
+  void clearError() {
+    _error = null;
+    notifyListeners();
+  }
 }

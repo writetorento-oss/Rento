@@ -30,24 +30,42 @@ class BookingStatusChip extends StatelessWidget {
 
   _StatusConfig _statusConfig(String status) {
     switch (status) {
+      case 'requested':
+        return const _StatusConfig(AppStrings.statusRequested,
+            AppColors.warningSubtle, AppColors.warning);
+      case 'approved':
+        return const _StatusConfig(
+            AppStrings.statusApproved, AppColors.infoSubtle, AppColors.info);
       case 'booking_created':
-        return _StatusConfig(AppStrings.statusBookingCreated, AppColors.warningSubtle, AppColors.warning);
+        return const _StatusConfig(AppStrings.statusBookingCreated,
+            AppColors.warningSubtle, AppColors.warning);
+      case 'paid':
       case 'payment_done':
-        return _StatusConfig(AppStrings.statusPaymentDone, AppColors.infoSubtle, AppColors.info);
       case 'ready_for_pickup':
-        return _StatusConfig(AppStrings.statusReadyForPickup, AppColors.infoSubtle, AppColors.info);
+        return const _StatusConfig(AppStrings.statusReadyForPickup,
+            AppColors.infoSubtle, AppColors.info);
       case 'active_rental':
-        return _StatusConfig(AppStrings.statusActiveRental, AppColors.successSubtle, AppColors.success);
+      case 'active':
+        return const _StatusConfig(AppStrings.statusActiveRental,
+            AppColors.successSubtle, AppColors.success);
       case 'return_pending':
-        return _StatusConfig(AppStrings.statusReturnPending, AppColors.warningSubtle, AppColors.warning);
+        return const _StatusConfig(AppStrings.statusReturnPending,
+            AppColors.warningSubtle, AppColors.warning);
       case 'returned':
-        return _StatusConfig(AppStrings.statusReturned, AppColors.successSubtle, AppColors.success);
+        return const _StatusConfig(AppStrings.statusReturned,
+            AppColors.successSubtle, AppColors.success);
       case 'completed':
-        return _StatusConfig(AppStrings.statusCompleted, AppColors.successSubtle, AppColors.success);
+        return const _StatusConfig(AppStrings.statusCompleted,
+            AppColors.successSubtle, AppColors.success);
       case 'cancelled':
-        return _StatusConfig(AppStrings.statusCancelled, AppColors.errorSubtle, AppColors.error);
+        return const _StatusConfig(
+            AppStrings.statusCancelled, AppColors.errorSubtle, AppColors.error);
+      case 'rejected':
+        return const _StatusConfig(
+            AppStrings.statusRejected, AppColors.errorSubtle, AppColors.error);
       case 'expired':
-        return _StatusConfig(AppStrings.statusExpired, const Color(0x1A52525B), AppColors.textSecondary);
+        return const _StatusConfig(AppStrings.statusExpired, Color(0x1A52525B),
+            AppColors.textSecondary);
       default:
         return _StatusConfig(status, AppColors.accentSubtle, AppColors.accent);
     }

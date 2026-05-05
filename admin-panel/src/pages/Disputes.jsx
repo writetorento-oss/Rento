@@ -1,25 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api';
-import { Gavel } from 'lucide-react';
 
 const DisputesPage = () => {
   const [disputes, setDisputes] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchDisputes();
-  }, []);
-
   const fetchDisputes = async () => {
     try {
       const res = await api.get('/disputes');
       setDisputes(res.data.data.disputes);
-      setLoading(false);
     } catch (err) {
       console.error(err);
+    } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchDisputes();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const resolveDispute = async (id, status, winnerId) => {
     try {
@@ -49,6 +51,13 @@ const DisputesPage = () => {
             </tr>
           </thead>
           <tbody>
+            {loading && (
+              <tr>
+                <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  Loading disputes...
+                </td>
+              </tr>
+            )}
             {disputes.map(d => (
               <tr key={d.id}>
                 <td>{d.reporter_id?.name}</td>
@@ -81,7 +90,7 @@ const DisputesPage = () => {
                 </td>
               </tr>
             ))}
-            {disputes.length === 0 && (
+            {!loading && disputes.length === 0 && (
               <tr>
                 <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
                   No active disputes.

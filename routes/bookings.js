@@ -13,8 +13,23 @@ const Booking = require('../models/Booking');
 const Product = require('../models/Product');
 const Notification = require('../models/Notification');
 const { updateTrustScore } = require('../utils/trustScore');
-const { verifyToken, optionalAuth } = require('../middleware/auth');
+const { verifyToken } = require('../middleware/auth');
 const { logger } = require('../services/logger');
+
+const ACTIVE_BOOKING_STATUSES = ['requested', 'approved', 'paid', 'active', 'return_pending'];
+
+async function notifyUser(userId, payload) {
+    await Notification.create({
+        user_id: userId,
+        title: payload.title,
+        body: payload.body,
+        type: payload.type,
+        related_id: payload.related_id || '',
+    });
+
+    const { sendPushNotification } = require('../services/notification.service');
+    sendPushNotification(userId, payload.pushTitle || payload.title, payload.pushBody || payload.body, payload.data || {});
+}
 
 /**
  * POST /api/bookings
@@ -36,6 +51,9 @@ router.post('/', verifyToken, async (req, res) => {
 
         if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
             return res.status(400).json({ error: 'Invalid date format' });
+        }
+        if (startDate < now) {
+            return res.status(400).json({ error: 'Start date must be in the future', code: 'INVALID_START_DATE' });
         }
         if (endDate <= startDate) {
             return res.status(400).json({ error: 'End date must be after start date' });
@@ -60,7 +78,7 @@ router.post('/', verifyToken, async (req, res) => {
         // Check for double booking
         const overlapping = await Booking.findOne({
             product_id: product_id,
-            status: { $nin: ['cancelled', 'expired'] },
+            status: { $in: ACTIVE_BOOKING_STATUSES },
             $or: [
                 { start_date: { $lte: endDate }, end_date: { $gte: startDate } }
             ]
@@ -87,31 +105,25 @@ router.post('/', verifyToken, async (req, res) => {
             rental_amount: rentalAmount,
             deposit,
             total_amount: totalAmount,
-            status: 'pending',
+            status: 'requested',
             paymentStatus: 'pending',
             depositAmount: deposit,
             commissionAmount: Math.round(rentalAmount * 0.10), // Default 10%
-            expires_at: new Date(Date.now() + 30 * 60 * 1000), // 30 min
         });
 
         await booking.save();
 
-        // Create notification for owner
-        await Notification.create({
-            user_id: product.owner_id,
-            title: 'New Booking Request',
-            body: `${product.title} has been booked for ${days} day(s).`,
-            type: 'booking',
-            related_id: booking._id.toString(),
-        });
-
-        // Trigger Push Notification
-        const { sendPushNotification } = require('../services/notification.service');
-        sendPushNotification(
+        await notifyUser(
             product.owner_id,
-            'New Booking Request 📦',
-            `Someone wants to rent your "${product.title}" for ${days} days. Tap to review!`,
-            { type: 'booking', booking_id: booking._id.toString() }
+            {
+                title: 'New Booking Request',
+                body: `${product.title} has been requested for ${days} day(s). Review and respond.`,
+                type: 'booking',
+                related_id: booking._id.toString(),
+                pushTitle: 'New Booking Request 📦',
+                pushBody: `Someone wants to rent your "${product.title}" for ${days} days. Review the request.`,
+                data: { type: 'booking', booking_id: booking._id.toString(), status: 'requested' }
+            }
         );
 
         logger.info('Booking created', { bookingId: booking._id, productId: product_id, renterId });
@@ -120,12 +132,7 @@ router.post('/', verifyToken, async (req, res) => {
             success: true,
             data: {
                 booking: booking.toJSON(),
-                payment_required: {
-                    total_amount: totalAmount,
-                    rental_amount: rentalAmount,
-                    deposit,
-                    expires_at: booking.expires_at.toISOString(),
-                }
+                requires_owner_approval: true
             }
         });
     } catch (error) {
@@ -133,6 +140,138 @@ router.post('/', verifyToken, async (req, res) => {
         if (error.kind === 'ObjectId') {
             return res.status(400).json({ error: 'Invalid product ID' });
         }
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+/**
+ * PUT /api/bookings/:id/approve
+ * Owner approves a booking request and opens the payment window.
+ */
+router.put('/:id/approve', verifyToken, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+
+        if (booking.owner_id.toString() !== req.user.uid) {
+            return res.status(403).json({ error: 'Only owner can approve', code: 'UNAUTHORIZED' });
+        }
+
+        if (booking.status !== 'requested') {
+            return res.status(400).json({ error: 'Booking is not awaiting approval', code: 'INVALID_STATUS' });
+        }
+
+        const overlapping = await Booking.findOne({
+            _id: { $ne: booking._id },
+            product_id: booking.product_id,
+            status: { $in: ['approved', 'paid', 'active', 'return_pending'] },
+            $or: [
+                { start_date: { $lte: booking.end_date }, end_date: { $gte: booking.start_date } }
+            ]
+        });
+
+        if (overlapping) {
+            booking.status = 'rejected';
+            booking.rejected_at = new Date();
+            booking.owner_rejection_reason = 'Dates are no longer available';
+            await booking.save();
+
+            return res.status(409).json({
+                error: 'Dates are no longer available for this listing',
+                code: 'DOUBLE_BOOKING'
+            });
+        }
+
+        booking.status = 'approved';
+        booking.approved_at = new Date();
+        booking.expires_at = new Date(Date.now() + 30 * 60 * 1000);
+        booking.owner_rejection_reason = null;
+        await booking.save();
+
+        await notifyUser(
+            booking.renter_id,
+            {
+                title: 'Booking Approved',
+                body: `Your request for "${booking.product_title}" was approved. Complete payment within 30 minutes.`,
+                type: 'booking',
+                related_id: booking._id.toString(),
+                pushTitle: 'Booking Approved ✅',
+                pushBody: `Your booking for "${booking.product_title}" is approved. Complete payment now.`,
+                data: { type: 'booking', booking_id: booking._id.toString(), status: 'approved' }
+            }
+        );
+
+        logger.info('Booking approved', { bookingId: booking._id, ownerId: req.user.uid });
+
+        res.json({
+            success: true,
+            data: {
+                booking: booking.toJSON(),
+                payment_required: {
+                    total_amount: booking.total_amount,
+                    rental_amount: booking.rental_amount,
+                    deposit: booking.deposit,
+                    expires_at: booking.expires_at.toISOString(),
+                }
+            }
+        });
+    } catch (error) {
+        if (error.kind === 'ObjectId') {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+        console.error('Approve booking error:', error);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+/**
+ * PUT /api/bookings/:id/reject
+ * Owner rejects a booking request.
+ */
+router.put('/:id/reject', verifyToken, async (req, res) => {
+    try {
+        const { reason } = req.body;
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+
+        if (booking.owner_id.toString() !== req.user.uid) {
+            return res.status(403).json({ error: 'Only owner can reject', code: 'UNAUTHORIZED' });
+        }
+
+        if (booking.status !== 'requested') {
+            return res.status(400).json({ error: 'Booking is not awaiting approval', code: 'INVALID_STATUS' });
+        }
+
+        booking.status = 'rejected';
+        booking.rejected_at = new Date();
+        booking.owner_rejection_reason = reason?.trim() || 'Owner declined the request';
+        await booking.save();
+
+        await notifyUser(
+            booking.renter_id,
+            {
+                title: 'Booking Declined',
+                body: `Your request for "${booking.product_title}" was declined.${booking.owner_rejection_reason ? ` Reason: ${booking.owner_rejection_reason}` : ''}`,
+                type: 'booking',
+                related_id: booking._id.toString(),
+                pushTitle: 'Booking Declined',
+                pushBody: `Your request for "${booking.product_title}" was declined.`,
+                data: { type: 'booking', booking_id: booking._id.toString(), status: 'rejected' }
+            }
+        );
+
+        logger.info('Booking rejected', { bookingId: booking._id, ownerId: req.user.uid });
+
+        res.json({ success: true, data: { booking: booking.toJSON() } });
+    } catch (error) {
+        if (error.kind === 'ObjectId') {
+            return res.status(404).json({ error: 'Booking not found', code: 'BOOKING_NOT_FOUND' });
+        }
+        console.error('Reject booking error:', error);
         res.status(500).json({ error: 'Server error' });
     }
 });
@@ -223,7 +362,7 @@ router.put('/:id/cancel', verifyToken, async (req, res) => {
             return res.status(403).json({ error: 'Only renter can cancel', code: 'UNAUTHORIZED' });
         }
 
-        if (booking.status !== 'pending') {
+        if (!['requested', 'approved'].includes(booking.status)) {
             return res.status(400).json({ error: 'Cannot cancel after payment', code: 'ALREADY_PAID' });
         }
 
@@ -231,14 +370,18 @@ router.put('/:id/cancel', verifyToken, async (req, res) => {
         booking.cancelled_at = new Date();
         await booking.save();
 
-        // Notify owner
-        await Notification.create({
-            user_id: booking.owner_id,
-            title: 'Booking Cancelled',
-            body: `Booking for "${booking.product_title}" has been cancelled.`,
-            type: 'booking',
-            related_id: booking._id.toString(),
-        });
+        await notifyUser(
+            booking.owner_id,
+            {
+                title: 'Booking Cancelled',
+                body: `Booking for "${booking.product_title}" has been cancelled by the renter.`,
+                type: 'booking',
+                related_id: booking._id.toString(),
+                pushTitle: 'Booking Cancelled',
+                pushBody: `The renter cancelled the request for "${booking.product_title}".`,
+                data: { type: 'booking', booking_id: booking._id.toString(), status: 'cancelled' }
+            }
+        );
 
         logger.info('Booking cancelled', { bookingId: req.params.id });
 

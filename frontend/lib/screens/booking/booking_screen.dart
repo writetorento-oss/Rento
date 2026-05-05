@@ -48,18 +48,23 @@ class BookingScreen extends StatelessWidget {
                       color: AppColors.surfaceElevated,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.inventory_2_outlined, color: AppColors.textSecondary),
+                    child: const Icon(Icons.inventory_2_outlined,
+                        color: AppColors.textSecondary),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(product.title, style: theme.textTheme.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        Text(product.title,
+                            style: theme.textTheme.titleLarge,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 4),
                         Text(
                           product.category.isNotEmpty
-                              ? product.category[0].toUpperCase() + product.category.substring(1)
+                              ? product.category[0].toUpperCase() +
+                                  product.category.substring(1)
                               : 'Other',
                           style: theme.textTheme.bodySmall,
                         ),
@@ -77,11 +82,18 @@ class BookingScreen extends StatelessWidget {
             RentoCard(
               child: Row(
                 children: [
-                  Expanded(child: _dateCell(context, AppStrings.startDate, RentoDateUtils.display(startDate))),
+                  Expanded(
+                      child: _dateCell(context, AppStrings.startDate,
+                          RentoDateUtils.display(startDate))),
                   Container(width: 1, height: 40, color: AppColors.border),
-                  Expanded(child: _dateCell(context, AppStrings.endDate, RentoDateUtils.display(endDate))),
+                  Expanded(
+                      child: _dateCell(context, AppStrings.endDate,
+                          RentoDateUtils.display(endDate))),
                   Container(width: 1, height: 40, color: AppColors.border),
-                  Expanded(child: _dateCell(context, AppStrings.duration, '$_days ${AppStrings.days}', valueColor: AppColors.accent)),
+                  Expanded(
+                      child: _dateCell(context, AppStrings.duration,
+                          '$_days ${AppStrings.days}',
+                          valueColor: AppColors.accent)),
                 ],
               ),
             ),
@@ -93,15 +105,22 @@ class BookingScreen extends StatelessWidget {
             RentoCard(
               child: Column(
                 children: [
-                  _summaryRow(context, 'Price per day', CurrencyUtils.format(product.pricePerDay)),
+                  _summaryRow(context, 'Price per day',
+                      CurrencyUtils.format(product.pricePerDay)),
                   const SizedBox(height: 10),
                   _summaryRow(context, 'Duration', '$_days ${AppStrings.days}'),
                   const SizedBox(height: 10),
-                  _summaryRow(context, AppStrings.rentalAmount, CurrencyUtils.format(_rental)),
+                  _summaryRow(context, AppStrings.rentalAmount,
+                      CurrencyUtils.format(_rental)),
                   const Divider(height: 20),
-                  _summaryRow(context, '${AppStrings.securityDeposit} (refundable)', CurrencyUtils.format(product.deposit)),
+                  _summaryRow(
+                      context,
+                      '${AppStrings.securityDeposit} (refundable)',
+                      CurrencyUtils.format(product.deposit)),
                   const Divider(height: 20),
-                  _summaryRow(context, AppStrings.totalAmount, CurrencyUtils.format(_total), isTotal: true),
+                  _summaryRow(context, AppStrings.totalAmount,
+                      CurrencyUtils.format(_total),
+                      isTotal: true),
                 ],
               ),
             ),
@@ -116,11 +135,12 @@ class BookingScreen extends StatelessWidget {
               ),
               child: const Row(
                 children: [
-                  Icon(Icons.verified_user_outlined, color: AppColors.success, size: 18),
+                  Icon(Icons.verified_user_outlined,
+                      color: AppColors.success, size: 18),
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Security deposit is fully refunded after return confirmation.',
+                      'Your request goes to the owner first. Payment unlocks only after approval.',
                       style: TextStyle(color: AppColors.success, fontSize: 12),
                     ),
                   ),
@@ -131,10 +151,11 @@ class BookingScreen extends StatelessWidget {
 
             Consumer<BookingProvider>(
               builder: (_, provider, __) => RentoButton(
-                label: '${AppStrings.proceedToPayment} • ${CurrencyUtils.format(_total)}',
+                label:
+                    '${AppStrings.requestBooking} • ${CurrencyUtils.format(_total)}',
                 onPressed: () => _createBooking(context, provider),
                 isLoading: provider.isLoading,
-                icon: Icons.lock_outline,
+                icon: Icons.send_outlined,
               ),
             ),
             const SizedBox(height: 24),
@@ -144,7 +165,8 @@ class BookingScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _createBooking(BuildContext context, BookingProvider provider) async {
+  Future<void> _createBooking(
+      BuildContext context, BookingProvider provider) async {
     final booking = await provider.createBooking(
       productId: product.id,
       startDate: startDate,
@@ -153,44 +175,67 @@ class BookingScreen extends StatelessWidget {
     if (!context.mounted) return;
     if (booking != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Booking request created successfully!'), backgroundColor: AppColors.success),
+        const SnackBar(
+          content: Text(
+              'Booking request sent. Wait for the owner to approve it before payment.'),
+          backgroundColor: AppColors.success,
+        ),
       );
-      // Wait a moment for the snackbar
-      await Future.delayed(const Duration(milliseconds: 500));
       if (!context.mounted) return;
-      Navigator.pushNamed(context, '/payment', arguments: booking);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/orders',
+        (route) => route.settings.name == '/home',
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(provider.error ?? AppStrings.somethingWentWrong), backgroundColor: AppColors.error),
+        SnackBar(
+            content: Text(provider.error ?? AppStrings.somethingWentWrong),
+            backgroundColor: AppColors.error),
       );
     }
   }
 
-  Widget _dateCell(BuildContext context, String label, String value, {Color? valueColor}) {
+  Widget _dateCell(BuildContext context, String label, String value,
+      {Color? valueColor}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w500)),
+          Text(label,
+              style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500)),
           const SizedBox(height: 4),
-          Text(value, style: TextStyle(color: valueColor ?? AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(value,
+              style: TextStyle(
+                  color: valueColor ?? AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600)),
         ],
       ),
     );
   }
 
-  Widget _summaryRow(BuildContext context, String label, String value, {bool isTotal = false}) {
+  Widget _summaryRow(BuildContext context, String label, String value,
+      {bool isTotal = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: isTotal
-            ? const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 15)
-            : Theme.of(context).textTheme.bodyMedium),
-        Text(value, style: TextStyle(
-          color: isTotal ? AppColors.accent : AppColors.textPrimary,
-          fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
-          fontSize: isTotal ? 18 : 14,
-        )),
+        Text(label,
+            style: isTotal
+                ? const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15)
+                : Theme.of(context).textTheme.bodyMedium),
+        Text(value,
+            style: TextStyle(
+              color: isTotal ? AppColors.accent : AppColors.textPrimary,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
+              fontSize: isTotal ? 18 : 14,
+            )),
       ],
     );
   }

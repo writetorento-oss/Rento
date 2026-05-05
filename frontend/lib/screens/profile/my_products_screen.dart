@@ -200,8 +200,12 @@ class _MyProductsScreenState extends State<MyProductsScreen> {
     switch (status.toLowerCase()) {
       case 'available':
         return AppColors.success;
+      case 'unavailable':
+        return AppColors.textSecondary;
       case 'rented':
         return AppColors.warning;
+      case 'return_pending':
+        return AppColors.info;
       case 'maintenance':
         return AppColors.error;
       default:

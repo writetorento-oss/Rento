@@ -13,8 +13,8 @@ const bookingSchema = new mongoose.Schema({
     total_amount: { type: Number, required: true },
     status: {
         type: String,
-        enum: ['pending', 'paid', 'active', 'completed', 'cancelled'],
-        default: 'pending'
+        enum: ['requested', 'approved', 'paid', 'active', 'return_pending', 'completed', 'cancelled', 'rejected', 'expired'],
+        default: 'requested'
     },
     paymentStatus: {
         type: String,
@@ -29,6 +29,9 @@ const bookingSchema = new mongoose.Schema({
     depositAmount: { type: Number },
     commissionAmount: { type: Number },
     expires_at: { type: Date },
+    approved_at: { type: Date },
+    rejected_at: { type: Date },
+    owner_rejection_reason: { type: String },
     cancelled_at: { type: Date },
     // OTP Fields
     otp: { type: String },
@@ -54,7 +57,7 @@ bookingSchema.set('toJSON', {
         returnedObject.renter_id = returnedObject.renter_id?.toString() || '';
         returnedObject.owner_id = returnedObject.owner_id?.toString() || '';
         
-        if (returnedObject.payment_id) returnedObject.payment_id = returnedObject.payment_id.toString();
+        if (returnedObject.paymentId) returnedObject.paymentId = returnedObject.paymentId.toString();
         if (returnedObject.return_id) returnedObject.return_id = returnedObject.return_id.toString();
         
         if (returnedObject.start_date) returnedObject.start_date = returnedObject.start_date.toISOString();

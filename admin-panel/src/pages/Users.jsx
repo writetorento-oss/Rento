@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api';
-import { Shield, ShieldOff, Search, MoreVertical } from 'lucide-react';
+import { Shield, ShieldOff, Search } from 'lucide-react';
 
 const UsersPage = () => {
   const [users, setUsers] = useState([]);
@@ -8,16 +8,26 @@ const UsersPage = () => {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    fetchUsers();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.get(`/users?search=${search}`);
+        setUsers(res.data.data.users);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
   }, [search]);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (searchTerm = search) => {
     try {
-      const res = await api.get(`/users?search=${search}`);
+      const res = await api.get(`/users?search=${searchTerm}`);
       setUsers(res.data.data.users);
-      setLoading(false);
     } catch (err) {
       console.error(err);
+    } finally {
       setLoading(false);
     }
   };
@@ -43,7 +53,10 @@ const UsersPage = () => {
             className="glass-card" 
             style={{ padding: '8px 16px 8px 40px', fontSize: '0.875rem' }}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setLoading(true);
+              setSearch(e.target.value);
+            }}
           />
         </div>
       </div>
@@ -60,15 +73,22 @@ const UsersPage = () => {
             </tr>
           </thead>
           <tbody>
+            {loading && (
+              <tr>
+                <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  Loading users...
+                </td>
+              </tr>
+            )}
             {users.map(user => (
               <tr key={user.id}>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {user.name.charAt(0)}
+                      {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                     </div>
                     <div>
-                      <div style={{ fontWeight: '500' }}>{user.name}</div>
+                      <div style={{ fontWeight: '500' }}>{user.name || 'Unnamed User'}</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{user.email}</div>
                     </div>
                   </div>
@@ -79,8 +99,14 @@ const UsersPage = () => {
                   </span>
                 </td>
                 <td>
-                  <span className={`badge ${user.is_kyc_verified ? 'badge-success' : 'badge-warning'}`}>
-                    {user.is_kyc_verified ? 'Verified' : 'Pending'}
+                  <span className={`badge ${
+                    user.kyc_status === 'verified'
+                      ? 'badge-success'
+                      : user.kyc_status === 'rejected'
+                        ? 'badge-error'
+                        : 'badge-warning'
+                  }`}>
+                    {user.kyc_status || 'not_submitted'}
                   </span>
                 </td>
                 <td>
@@ -101,6 +127,13 @@ const UsersPage = () => {
                 </td>
               </tr>
             ))}
+            {!loading && users.length === 0 && (
+              <tr>
+                <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  No users found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

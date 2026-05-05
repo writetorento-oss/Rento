@@ -45,6 +45,7 @@ function optionalAuth(req, res, next) {
     const token = authHeader.split('Bearer ')[1];
 
     try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecret_rento_key');
         req.user = {
             uid: decoded.userId || decoded.id,
             email: decoded.email

@@ -21,6 +21,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _searchCtrl.addListener(() {
+      context.read<ProductProvider>().setSearchQuery(_searchCtrl.text);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProductProvider>().loadProducts(refresh: true);
     });
@@ -57,7 +60,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('RENTO', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+        title: const Text('RENTO',
+            style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_outlined),
@@ -70,8 +74,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 radius: 16,
                 backgroundColor: AppColors.accentSubtle,
                 child: Text(
-                  (user.displayNameOrPhone.isNotEmpty ? user.displayNameOrPhone[0] : '?').toUpperCase(),
-                  style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 13),
+                  (user.displayNameOrPhone.isNotEmpty
+                          ? user.displayNameOrPhone[0]
+                          : '?')
+                      .toUpperCase(),
+                  style: const TextStyle(
+                      color: AppColors.accent,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13),
                 ),
               ),
             ),
@@ -80,7 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
       body: RefreshIndicator(
         color: AppColors.accent,
         backgroundColor: AppColors.surface,
-        onRefresh: () => context.read<ProductProvider>().loadProducts(refresh: true),
+        onRefresh: () =>
+            context.read<ProductProvider>().loadProducts(refresh: true),
         child: CustomScrollView(
           slivers: [
             // Search bar
@@ -107,7 +118,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(AppStrings.featuredItems, style: theme.textTheme.headlineSmall),
+                    Text(AppStrings.featuredItems,
+                        style: theme.textTheme.headlineSmall),
                     Consumer<ProductProvider>(
                       builder: (_, p, __) => Text(
                         '${p.products.length} items',
@@ -121,9 +133,16 @@ class _HomeScreenState extends State<HomeScreen> {
             // Product grid
             Consumer<ProductProvider>(
               builder: (_, provider, __) {
-                if (provider.isLoading) return _ProductGridShimmer();
-                if (provider.error != null) return _ErrorSliver(provider.error!, onRetry: () => provider.loadProducts(refresh: true));
-                if (provider.products.isEmpty) return _EmptySliver();
+                if (provider.isLoading) {
+                  return _ProductGridShimmer();
+                }
+                if (provider.error != null) {
+                  return _ErrorSliver(provider.error!,
+                      onRetry: () => provider.loadProducts(refresh: true));
+                }
+                if (provider.products.isEmpty) {
+                  return _EmptySliver();
+                }
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                   sliver: SliverGrid(
@@ -132,12 +151,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         final product = provider.products[i];
                         return ProductCard(
                           product: product,
-                          onTap: () => Navigator.pushNamed(ctx, '/product', arguments: product.id),
+                          onTap: () => Navigator.pushNamed(ctx, '/product',
+                              arguments: product.id),
                         );
                       },
                       childCount: provider.products.length,
                     ),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
@@ -158,10 +179,22 @@ class _HomeScreenState extends State<HomeScreen> {
           currentIndex: _navIndex,
           onTap: _onNavTap,
           items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: 'Home'),
-            BottomNavigationBarItem(icon: Icon(Icons.add_circle_outline), activeIcon: Icon(Icons.add_circle), label: 'List'),
-            BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), activeIcon: Icon(Icons.receipt_long), label: 'Orders'),
-            BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: 'Profile'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.home_outlined),
+                activeIcon: Icon(Icons.home),
+                label: 'Home'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.add_circle_outline),
+                activeIcon: Icon(Icons.add_circle),
+                label: 'List'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.receipt_long_outlined),
+                activeIcon: Icon(Icons.receipt_long),
+                label: 'Orders'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.person_outline),
+                activeIcon: Icon(Icons.person),
+                label: 'Profile'),
           ],
         ),
       ),
@@ -209,12 +242,18 @@ class _ProductGridShimmer extends StatelessWidget {
           (_, __) => Shimmer.fromColors(
             baseColor: AppColors.shimmerBase,
             highlightColor: AppColors.shimmerHighlight,
-            child: Container(decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12))),
+            child: Container(
+                decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12))),
           ),
           childCount: 6,
         ),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.72,
+          crossAxisCount: 2,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.72,
         ),
       ),
     );
@@ -233,11 +272,15 @@ class _ErrorSliver extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined, color: AppColors.textSecondary, size: 48),
+            const Icon(Icons.cloud_off_outlined,
+                color: AppColors.textSecondary, size: 48),
             const SizedBox(height: 12),
-            Text(error, style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
+            Text(error,
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            TextButton(onPressed: onRetry, child: const Text(AppStrings.tryAgain)),
+            TextButton(
+                onPressed: onRetry, child: const Text(AppStrings.tryAgain)),
           ],
         ),
       ),
@@ -253,9 +296,11 @@ class _EmptySliver extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.inventory_2_outlined, color: AppColors.textSecondary, size: 48),
+            const Icon(Icons.inventory_2_outlined,
+                color: AppColors.textSecondary, size: 48),
             const SizedBox(height: 12),
-            Text(AppStrings.noProductsFound, style: Theme.of(context).textTheme.bodyMedium),
+            Text(AppStrings.noProductsFound,
+                style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
       ),

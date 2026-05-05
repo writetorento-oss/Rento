@@ -18,17 +18,28 @@ router.get('/', verifyToken, async (req, res) => {
     try {
         const { limit = 50, offset = 0 } = req.query;
 
-        const notifications = await Notification.find({ user_id: req.user.uid })
-            .sort({ createdAt: -1 })
-            .skip(parseInt(offset))
-            .limit(Math.min(parseInt(limit), 100));
+        const [rawNotifications, unreadCount] = await Promise.all([
+            Notification.find({ user_id: req.user.uid })
+                .sort({ createdAt: -1 })
+                .skip(parseInt(offset))
+                .limit(Math.min(parseInt(limit), 100))
+                .lean(),
+            Notification.countDocuments({ user_id: req.user.uid, read: false })
+        ]);
 
-        const unreadCount = await Notification.countDocuments({ user_id: req.user.uid, read: false });
+        const notifications = rawNotifications.map(n => ({
+            id: n._id.toString(),
+            title: n.title,
+            body: n.body,
+            type: n.type || 'info',
+            read: n.read ?? false,
+            createdAt: n.createdAt?.toISOString() || '',
+        }));
 
         res.json({
             success: true,
             data: {
-                notifications: notifications.map(n => n.toJSON()),
+                notifications,
                 unread_count: unreadCount,
                 count: notifications.length,
             }

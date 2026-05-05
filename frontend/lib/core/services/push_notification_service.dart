@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,16 +9,22 @@ class PushNotificationService {
   PushNotificationService._();
   static final PushNotificationService instance = PushNotificationService._();
 
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  FirebaseMessaging? _fcm;
   final ApiService _api = ApiService();
 
   bool _initialized = false;
 
   Future<void> initialize() async {
     if (_initialized) return;
+    // Skip silently if Firebase was never initialized (no config files)
+    if (Firebase.apps.isEmpty) {
+      if (kDebugMode) print('⚠️ PushNotificationService: Firebase not available, skipping.');
+      return;
+    }
+    _fcm = FirebaseMessaging.instance;
 
     // 1. Request Permission (iOS/Android 13+)
-    NotificationSettings settings = await _fcm.requestPermission(
+    NotificationSettings settings = await _fcm!.requestPermission(
       alert: true,
       badge: true,
       sound: true,
@@ -25,12 +32,12 @@ class PushNotificationService {
 
     if (settings.authorizationStatus == AuthorizationStatus.authorized) {
       if (kDebugMode) print('User granted permission');
-      
+
       // 2. Get Token
       await _getTokenAndSave();
 
       // 3. Listen for Token refresh
-      _fcm.onTokenRefresh.listen((newToken) {
+      _fcm!.onTokenRefresh.listen((newToken) {
         _api.saveFcmToken(newToken);
       });
 
@@ -40,11 +47,11 @@ class PushNotificationService {
           print('Got a message whilst in the foreground!');
           print('Message data: ${message.data}');
         }
-        
+
         if (message.notification != null) {
           final title = message.notification?.title ?? 'Notification';
           final body = message.notification?.body ?? '';
-          
+
           // Show foreground SnackBar
           RentoApp.messengerKey.currentState?.showSnackBar(
             SnackBar(
@@ -74,7 +81,7 @@ class PushNotificationService {
       });
 
       // 6. Handle terminated clicks
-      RemoteMessage? initialMessage = await _fcm.getInitialMessage();
+      RemoteMessage? initialMessage = await _fcm!.getInitialMessage();
       if (initialMessage != null) {
         _handleNotificationClick(initialMessage);
       }
@@ -84,7 +91,7 @@ class PushNotificationService {
   }
 
   Future<void> _getTokenAndSave() async {
-    String? token = await _fcm.getToken();
+    String? token = await _fcm!.getToken();
     if (token != null) {
       if (kDebugMode) print("FCM Token: $token");
       await _api.saveFcmToken(token);

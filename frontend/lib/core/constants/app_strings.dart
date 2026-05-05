@@ -66,6 +66,7 @@ class AppStrings {
   static const String cancelBooking = 'Cancel Booking';
   static const String noBookingsYet = 'No bookings yet';
   static const String generateOtp = 'Generate OTP';
+  static const String requestBooking = 'Request Booking';
 
   // Payment
   static const String proceedToPayment = 'Proceed to Payment';
@@ -95,6 +96,8 @@ class AppStrings {
   static const String activeRentalsLabel = 'Active Rentals';
 
   // Booking statuses
+  static const String statusRequested = 'Awaiting Approval';
+  static const String statusApproved = 'Approved';
   static const String statusBookingCreated = 'Pending Payment';
   static const String statusPaymentDone = 'Payment Done';
   static const String statusReadyForPickup = 'Ready for Pickup';
@@ -103,6 +106,7 @@ class AppStrings {
   static const String statusReturned = 'Returned';
   static const String statusCompleted = 'Completed';
   static const String statusCancelled = 'Cancelled';
+  static const String statusRejected = 'Rejected';
   static const String statusExpired = 'Expired';
 
   // KYC statuses

@@ -15,10 +15,13 @@ class BookingModel {
   final String? paymentId;
   final String? razorpayOrderId;
   final String? expiresAt;
+  final String? approvedAt;
   final String? paymentStatus;
   final String? orderId;
   final double? depositAmount;
   final double? commissionAmount;
+  final String? returnId;
+  final String? ownerRejectionReason;
 
   const BookingModel({
     required this.id,
@@ -37,10 +40,13 @@ class BookingModel {
     this.paymentId,
     this.razorpayOrderId,
     this.expiresAt,
+    this.approvedAt,
     this.paymentStatus,
     this.orderId,
     this.depositAmount,
     this.commissionAmount,
+    this.returnId,
+    this.ownerRejectionReason,
   });
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
@@ -58,19 +64,85 @@ class BookingModel {
       rentalAmount: (json['rental_amount'] as num?)?.toDouble() ?? 0,
       deposit: (json['deposit'] as num?)?.toDouble() ?? 0,
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0,
-      paymentId: json['payment_id'] as String?,
+      paymentId: (json['paymentId'] ?? json['payment_id']) as String?,
       razorpayOrderId: json['razorpay_order_id'] as String?,
       expiresAt: json['expires_at'] as String?,
+      approvedAt: json['approved_at'] as String?,
       paymentStatus: json['paymentStatus'] as String?,
       orderId: json['orderId'] as String?,
       depositAmount: (json['depositAmount'] as num?)?.toDouble(),
       commissionAmount: (json['commissionAmount'] as num?)?.toDouble(),
+      returnId: json['return_id'] as String?,
+      ownerRejectionReason: json['owner_rejection_reason'] as String?,
     );
   }
 
-  bool get isPendingPayment => status == 'pending';
+  bool get isRequested => status == 'requested';
+  bool get isApproved => status == 'approved';
+  bool get isPendingPayment => status == 'approved';
   bool get isPaid => status == 'paid';
   bool get isActive => status == 'active';
+  bool get isReturnPending => status == 'return_pending';
   bool get isCompleted => status == 'completed';
   bool get isCancelled => status == 'cancelled';
+  bool get isRejected => status == 'rejected';
+  bool get isExpired => status == 'expired';
+
+  BookingModel copyWith({
+    String? status,
+    String? paymentStatus,
+    String? returnId,
+    String? expiresAt,
+    String? approvedAt,
+    String? ownerRejectionReason,
+  }) {
+    return BookingModel(
+      id: id,
+      productId: productId,
+      productTitle: productTitle,
+      renterId: renterId,
+      ownerId: ownerId,
+      startDate: startDate,
+      endDate: endDate,
+      status: status ?? this.status,
+      createdAt: createdAt,
+      days: days,
+      rentalAmount: rentalAmount,
+      deposit: deposit,
+      totalAmount: totalAmount,
+      paymentId: paymentId,
+      razorpayOrderId: razorpayOrderId,
+      expiresAt: expiresAt ?? this.expiresAt,
+      approvedAt: approvedAt ?? this.approvedAt,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      orderId: orderId,
+      depositAmount: depositAmount,
+      commissionAmount: commissionAmount,
+      returnId: returnId ?? this.returnId,
+      ownerRejectionReason: ownerRejectionReason ?? this.ownerRejectionReason,
+    );
+  }
+
+  Map<String, dynamic> toMinJson() => {
+        'id': id,
+        'product_id': productId,
+        'product_title': productTitle,
+        'renter_id': renterId,
+        'owner_id': ownerId,
+        'start_date': startDate,
+        'end_date': endDate,
+        'status': status,
+        'created_at': createdAt,
+        'days': days,
+        'rental_amount': rentalAmount,
+        'deposit': deposit,
+        'total_amount': totalAmount,
+        'expires_at': expiresAt,
+        'approved_at': approvedAt,
+        'paymentStatus': paymentStatus,
+        'orderId': orderId,
+        'depositAmount': depositAmount,
+        'commissionAmount': commissionAmount,
+        'owner_rejection_reason': ownerRejectionReason,
+      };
 }

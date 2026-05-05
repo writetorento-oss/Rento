@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/services/api_service.dart';
 import '../core/services/auth_service.dart';
+import '../core/services/socket_service.dart';
 import '../models/user_model.dart';
 import '../core/services/push_notification_service.dart';
 
@@ -38,8 +39,9 @@ class AuthProvider extends ChangeNotifier {
       if (_authService.currentUser != null) {
         _userModel = _authService.currentUser;
         _status = AuthStatus.authenticated;
-        // Init FCM
         PushNotificationService.instance.initialize();
+        final token = await _authService.getToken();
+        if (token != null) SocketService().connect(token);
       } else {
         _status = AuthStatus.unauthenticated;
       }
@@ -54,11 +56,13 @@ class AuthProvider extends ChangeNotifier {
     _setLoading(true);
     _clearError();
     try {
-      final user = await _authService.signInWithEmailAndPassword(email: email, password: password);
+      final user = await _authService.signInWithEmailAndPassword(
+          email: email, password: password);
       _userModel = user;
       _status = AuthStatus.authenticated;
-      // Init FCM
       PushNotificationService.instance.initialize();
+      final token = await _authService.getToken();
+      if (token != null) SocketService().connect(token);
       _setLoading(false);
       return true;
     } catch (e) {
@@ -69,19 +73,21 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> signUp(String email, String password, {String name = 'New User'}) async {
+  Future<bool> signUp(String email, String password,
+      {String name = 'New User'}) async {
     _setLoading(true);
     _clearError();
     try {
       final user = await _authService.createUserWithEmailAndPassword(
-        email: email, 
+        email: email,
         password: password,
         name: name,
       );
       _userModel = user;
       _status = AuthStatus.authenticated;
-      // Init FCM
       PushNotificationService.instance.initialize();
+      final token = await _authService.getToken();
+      if (token != null) SocketService().connect(token);
       _setLoading(false);
       return true;
     } catch (e) {
@@ -100,8 +106,9 @@ class AuthProvider extends ChangeNotifier {
       if (user != null) {
         _userModel = user;
         _status = AuthStatus.authenticated;
-        // Init FCM
         PushNotificationService.instance.initialize();
+        final token = await _authService.getToken();
+        if (token != null) SocketService().connect(token);
         _setLoading(false);
         return true;
       }
@@ -115,6 +122,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    SocketService().disconnect();
     await _authService.signOut();
     _userModel = null;
     _status = AuthStatus.unauthenticated;
@@ -136,7 +144,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> changePassword(String currentPassword, String newPassword) async {
+  Future<bool> changePassword(
+      String currentPassword, String newPassword) async {
     _setLoading(true);
     _clearError();
     try {
@@ -171,7 +180,7 @@ class AuthProvider extends ChangeNotifier {
       final res = await _authService.uploadKyc(data, imagePath: imagePath);
       // Update local user status
       if (res['success'] == true) {
-        await _authService.init(); // Refresh local user
+        await _authService.refreshProfile();
         _userModel = _authService.currentUser;
       }
       _setLoading(false);
@@ -180,6 +189,15 @@ class AuthProvider extends ChangeNotifier {
       _setError(e.toString().replaceAll('Exception: ', ''));
       _setLoading(false);
       return false;
+    }
+  }
+
+  Future<void> refreshProfile() async {
+    try {
+      _userModel = await _authService.refreshProfile();
+      notifyListeners();
+    } catch (_) {
+      // Keep current local state if refresh is not available.
     }
   }
 

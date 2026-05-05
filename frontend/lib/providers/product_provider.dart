@@ -13,7 +13,9 @@ class ProductProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isLoadingMore = false;
   String? _error;
+  String? _errorCode;
   String _selectedCategory = 'All';
+  String _searchQuery = '';
   int _offset = 0;
   bool _hasMore = true;
   static const int _limit = 20;
@@ -26,19 +28,26 @@ class ProductProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
   String? get error => _error;
+  String? get errorCode => _errorCode;
   String get selectedCategory => _selectedCategory;
+  String get searchQuery => _searchQuery;
   bool get hasMore => _hasMore;
 
   // Apply category filter to display
   void _applyFilter() {
-    final search = _selectedCategory.toLowerCase();
-    if (search == 'all') {
-      _filteredProducts = List.from(_allProducts);
-    } else {
-      _filteredProducts = _allProducts
-          .where((p) => p.category.toLowerCase() == search)
-          .toList();
-    }
+    final selectedCategory = _selectedCategory.toLowerCase();
+    final query = _searchQuery.trim().toLowerCase();
+
+    _filteredProducts = _allProducts.where((product) {
+      final categoryMatches = selectedCategory == 'all' ||
+          product.category.toLowerCase() == selectedCategory;
+      final searchMatches = query.isEmpty ||
+          product.title.toLowerCase().contains(query) ||
+          product.description.toLowerCase().contains(query) ||
+          product.category.toLowerCase().contains(query);
+      return categoryMatches && searchMatches;
+    }).toList();
+
     notifyListeners();
   }
 
@@ -58,6 +67,7 @@ class ProductProvider extends ChangeNotifier {
       _isLoadingMore = true;
     }
     _error = null;
+    _errorCode = null;
     notifyListeners();
 
     try {
@@ -81,8 +91,10 @@ class ProductProvider extends ChangeNotifier {
       _offset += list.length;
     } on ApiException catch (e) {
       _error = e.message;
+      _errorCode = e.code;
     } catch (_) {
       _error = 'Failed to load products';
+      _errorCode = null;
     } finally {
       _isLoading = false;
       _isLoadingMore = false;
@@ -93,15 +105,20 @@ class ProductProvider extends ChangeNotifier {
   Future<void> loadProduct(String id) async {
     _isLoading = true;
     _error = null;
+    _errorCode = null;
     notifyListeners();
     try {
       final res = await _api.getProduct(id);
-      final data = res['product'] as Map<String, dynamic>? ?? res['data'] as Map<String, dynamic>? ?? res;
+      final data = res['product'] as Map<String, dynamic>? ??
+          res['data'] as Map<String, dynamic>? ??
+          res;
       _selectedProduct = ProductModel.fromJson(data);
     } on ApiException catch (e) {
       _error = e.message;
+      _errorCode = e.code;
     } catch (_) {
       _error = 'Failed to load product';
+      _errorCode = null;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -109,12 +126,14 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<ProductModel?> createProduct(Map<String, dynamic> data,
-      {String? imagePath}) async {
+      {List<int>? imageBytes, String? imageName}) async {
     _isLoading = true;
     _error = null;
+    _errorCode = null;
     notifyListeners();
     try {
-      final res = await _api.createProduct(data, imagePath: imagePath);
+      final res = await _api.createProduct(data,
+          imageBytes: imageBytes, imageName: imageName);
       final product =
           ProductModel.fromJson(res['product'] as Map<String, dynamic>);
       _allProducts.insert(0, product);
@@ -122,9 +141,11 @@ class ProductProvider extends ChangeNotifier {
       return product;
     } on ApiException catch (e) {
       _error = e.message;
+      _errorCode = e.code;
       return null;
     } catch (_) {
       _error = 'Failed to create product';
+      _errorCode = null;
       return null;
     } finally {
       _isLoading = false;
@@ -138,6 +159,7 @@ class ProductProvider extends ChangeNotifier {
   Future<void> loadMyProducts() async {
     _isLoading = true;
     _error = null;
+    _errorCode = null;
     notifyListeners();
     try {
       final res = await _api.getMyProducts();
@@ -146,8 +168,10 @@ class ProductProvider extends ChangeNotifier {
           .toList();
     } on ApiException catch (e) {
       _error = e.message;
+      _errorCode = e.code;
     } catch (_) {
       _error = 'Failed to load your products';
+      _errorCode = null;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -157,6 +181,7 @@ class ProductProvider extends ChangeNotifier {
   Future<bool> deleteProduct(String id) async {
     _isLoading = true;
     _error = null;
+    _errorCode = null;
     notifyListeners();
     try {
       await _api.deleteProduct(id);
@@ -166,9 +191,11 @@ class ProductProvider extends ChangeNotifier {
       return true;
     } on ApiException catch (e) {
       _error = e.message;
+      _errorCode = e.code;
       return false;
     } catch (_) {
       _error = 'Failed to delete product';
+      _errorCode = null;
       return false;
     } finally {
       _isLoading = false;
@@ -183,9 +210,17 @@ class ProductProvider extends ChangeNotifier {
     _applyFilter();
   }
 
+  void setSearchQuery(String query) {
+    final normalized = query.trimLeft();
+    if (_searchQuery == normalized) return;
+    _searchQuery = normalized;
+    _applyFilter();
+  }
+
   void clearSelected() => _selectedProduct = null;
   void clearError() {
     _error = null;
+    _errorCode = null;
     notifyListeners();
   }
 }

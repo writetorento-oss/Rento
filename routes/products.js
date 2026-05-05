@@ -1,9 +1,31 @@
 const express = require('express');
 const router = express.Router();
 const Product = require('../models/Product');
+const User = require('../models/User');
 const { verifyToken, optionalAuth } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { logger } = require('../services/logger');
+
+async function ensureVerifiedOwner(userId) {
+    const user = await User.findById(userId).select('kyc_status is_kyc_verified is_banned');
+    if (!user) {
+        return { ok: false, status: 404, body: { error: 'User not found', code: 'USER_NOT_FOUND' } };
+    }
+    if (user.is_banned) {
+        return { ok: false, status: 403, body: { error: 'Account is banned', code: 'ACCOUNT_BANNED' } };
+    }
+    if (!(user.is_kyc_verified || user.kyc_status === 'verified')) {
+        return {
+            ok: false,
+            status: 403,
+            body: {
+                error: 'Complete KYC verification before listing items',
+                code: 'KYC_REQUIRED'
+            }
+        };
+    }
+    return { ok: true };
+}
 
 /**
  * POST /api/products
@@ -12,6 +34,11 @@ const { logger } = require('../services/logger');
 router.post('/', verifyToken, upload.array('images', 5), async (req, res) => {
     logger.info('Product creation request received', { body: req.body, user: req.user.uid });
     try {
+        const ownerCheck = await ensureVerifiedOwner(req.user.uid);
+        if (!ownerCheck.ok) {
+            return res.status(ownerCheck.status).json(ownerCheck.body);
+        }
+
         const { title, description, price_per_day, deposit, category } = req.body;
         
         if (!title || !price_per_day) {
@@ -69,7 +96,7 @@ router.get('/my', verifyToken, async (req, res) => {
             .skip(parseInt(offset))
             .limit(Math.min(parseInt(limit), 100));
 
-        res.json({ success: true, products, count: products.length });
+        res.json({ success: true, products: products.map(p => p.toJSON()), count: products.length });
     } catch (error) {
         console.error('Error fetching my products:', error);
         res.status(500).json({ error: 'Server error' });
@@ -84,7 +111,7 @@ router.get('/', optionalAuth, async (req, res) => {
     try {
         const { category, min_price, max_price, limit = 20, offset = 0 } = req.query;
 
-        let query = {};
+        let query = { status: 'available' };
         
         if (category && category.toLowerCase() !== 'all') {
             const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
@@ -102,7 +129,7 @@ router.get('/', optionalAuth, async (req, res) => {
             .skip(parseInt(offset))
             .limit(parseInt(limit));
 
-        res.json({ success: true, products, count: products.length });
+        res.json({ success: true, products: products.map(p => p.toJSON()), count: products.length });
     } catch (error) {
         console.error('Error fetching products:', error);
         res.status(500).json({ error: 'Server error' });
@@ -115,7 +142,7 @@ router.get('/', optionalAuth, async (req, res) => {
  */
 router.get('/:id', optionalAuth, async (req, res) => {
     try {
-        const product = await Product.findById(req.params.id).populate('owner_id', 'name email trust_score is_kyc_verified');
+        const product = await Product.findById(req.params.id).populate('owner_id', 'name email trust_score is_kyc_verified createdAt');
         if (!product) {
             return res.status(404).json({ error: 'Product not found', code: 'PRODUCT_NOT_FOUND' });
         }
@@ -135,6 +162,11 @@ router.get('/:id', optionalAuth, async (req, res) => {
  */
 router.put('/:id', verifyToken, upload.array('images', 5), async (req, res) => {
     try {
+        const ownerCheck = await ensureVerifiedOwner(req.user.uid);
+        if (!ownerCheck.ok) {
+            return res.status(ownerCheck.status).json(ownerCheck.body);
+        }
+
         const product = await Product.findById(req.params.id);
         if (!product) {
             return res.status(404).json({ error: 'Product not found', code: 'PRODUCT_NOT_FOUND' });
@@ -154,7 +186,9 @@ router.put('/:id', verifyToken, upload.array('images', 5), async (req, res) => {
             const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
             product.category = capitalize(category.trim());
         }
-        if (status && ['available', 'unavailable'].includes(status)) product.status = status;
+        if (status && ['available', 'unavailable', 'rented', 'return_pending', 'maintenance'].includes(status)) {
+            product.status = status;
+        }
 
         // Handle new images if uploaded
         if (req.files && req.files.length > 0) {

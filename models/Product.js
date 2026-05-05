@@ -13,7 +13,11 @@ const productSchema = new mongoose.Schema({
     },
     images: [{ type: String }],
     owner_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    status: { type: String, default: 'available' }
+    status: {
+        type: String,
+        enum: ['available', 'unavailable', 'rented', 'return_pending', 'maintenance'],
+        default: 'available'
+    }
 }, { timestamps: true });
 
 // Convert to JSON format expected by frontend (e.g. id instead of _id)

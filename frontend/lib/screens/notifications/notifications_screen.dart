@@ -25,7 +25,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     setState(() => _isLoading = true);
     try {
       final res = await _api.getNotifications();
-      setState(() => _notifications = res['notifications'] ?? []);
+      setState(() => _notifications = (res['data']?['notifications'] as List<dynamic>?) ?? []);
     } catch (e) {
       // Handle error
     } finally {
@@ -48,12 +48,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _markAllRead() async {
     try {
       await _api.markAllNotificationsRead();
-      setState(() {
-        for (var n in _notifications) {
-          n['read'] = true;
-        }
-      });
-    } catch (_) {}
+      if (mounted) {
+        setState(() {
+          for (var n in _notifications) {
+            n['read'] = true;
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to mark notifications as read')),
+        );
+      }
+    }
   }
 
   @override

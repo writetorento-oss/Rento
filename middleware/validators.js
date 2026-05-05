@@ -37,7 +37,7 @@ const productValidation = [
     body('deposit').optional().isFloat({ min: 0 }).withMessage('Deposit must be positive'),
     body('category').trim().notEmpty().withMessage('Category is required')
         .isLength({ max: 50 }).withMessage('Category too long')
-        .matches(/^[a-z0-9_]+$/).withMessage('Invalid category format'),
+        .matches(/^[a-zA-Z0-9 _-]+$/).withMessage('Invalid category format'),
     body('images').optional().isArray().withMessage('Images must be array'),
     validate
 ];
@@ -69,7 +69,7 @@ const paymentValidation = [
 // OTP validation rules
 const otpValidation = [
     body('booking_id').trim().notEmpty().withMessage('Booking ID is required')
-        .matches(/^book_[a-zA-Z0-9]+$/).withMessage('Invalid booking ID'),
+        .matches(/^[a-fA-F0-9]{24}$/).withMessage('Invalid booking ID'),
     body('otp').optional().isLength({ min: 6, max: 6 }).withMessage('Invalid OTP')
         .isNumeric().withMessage('OTP must be numeric'),
     validate
@@ -100,7 +100,7 @@ const idParamValidation = [
 // Handover validation rules
 const handoverValidation = [
     body('booking_id').trim().notEmpty().withMessage('Booking ID is required')
-        .matches(/^book_[a-zA-Z0-9]+$/).withMessage('Invalid booking ID'),
+        .matches(/^[a-fA-F0-9]{24}$/).withMessage('Invalid booking ID'),
     validate
 ];
 

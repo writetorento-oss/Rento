@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/socket_service.dart';
+import '../../models/message_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 
@@ -25,26 +27,49 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _msgCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   Timer? _pollingTimer;
+  // Stored so we can pass the exact same reference to off(), preventing
+  // accidental removal of other screens' listeners on the same event.
+  Function(dynamic)? _messageHandler;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ChatProvider>().loadConversation(widget.otherUserId);
-      _startPolling();
+      _startListening();
     });
   }
 
-  void _startPolling() {
-    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (mounted) {
-        context.read<ChatProvider>().loadConversation(widget.otherUserId);
-      }
-    });
+  void _startListening() {
+    final socket = SocketService();
+    if (socket.isConnected) {
+      // Build the handler once and keep a reference so dispose() can remove
+      // exactly this function without touching other screens' handlers.
+      _messageHandler = (data) {
+        if (!mounted) return;
+        final msg = MessageModel.fromJson(Map<String, dynamic>.from(data as Map));
+        // Only add messages that belong to this conversation.
+        if (msg.senderId == widget.otherUserId || msg.receiverId == widget.otherUserId) {
+          context.read<ChatProvider>().addMessage(msg);
+          _scrollToBottom();
+        }
+      };
+      socket.on('new_message', _messageHandler!);
+    } else {
+      // Fallback: poll every 5s when socket unavailable (web without WS, etc.)
+      _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (mounted) context.read<ChatProvider>().loadConversation(widget.otherUserId);
+      });
+    }
   }
 
   @override
   void dispose() {
+    // Remove only this screen's handler — leaves other open chats untouched.
+    if (_messageHandler != null) {
+      SocketService().off('new_message', _messageHandler);
+      _messageHandler = null;
+    }
     _pollingTimer?.cancel();
     _msgCtrl.dispose();
     _scrollCtrl.dispose();

@@ -45,7 +45,7 @@ router.post('/rate-user', verifyToken, asyncHandler(async (req, res) => {
         return errorResponse(res, 'Only participants can rate', 'UNAUTHORIZED', 403);
     }
 
-    if (!['completed', 'returned'].includes(booking.status)) {
+    if (booking.status !== 'completed') {
         return errorResponse(res, 'Booking must be completed', 'INVALID_STATUS', 400);
     }
 
@@ -73,28 +73,23 @@ router.post('/rate-user', verifyToken, asyncHandler(async (req, res) => {
 
     await ratingData.save();
 
-    // Update user average rating
-    const ratingsSnapshot = await Rating.find({ rated_user: userToRate });
+    // Compute new average with a single aggregation (no full collection fetch)
+    const [agg] = await Rating.aggregate([
+        { $match: { rated_user: userToRate } },
+        { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } }
+    ]);
 
-    let totalRating = 0;
-    let count = ratingsSnapshot.length;
-    ratingsSnapshot.forEach(r => {
-        totalRating += r.rating;
-    });
-
-    const averageRating = Math.round((totalRating / count) * 10) / 10;
-
-    await User.findByIdAndUpdate(userToRate, {
-        rating: averageRating,
-        total_ratings: count
-    });
+    const [, trustResult] = await Promise.all([
+        User.findByIdAndUpdate(userToRate, {
+            rating: Math.round((agg?.avg ?? ratingValue) * 10) / 10,
+            total_ratings: agg?.count ?? 1
+        }),
+        ratingValue >= 4
+            ? updateTrustScore(userToRate, 'GOOD_RATING', ratingData._id.toString())
+            : Promise.resolve()
+    ]);
 
     logger.info('Rating submitted', { ratingId: ratingData._id, userToRate, rating: ratingValue });
-
-    // Update Trust Score for good ratings (4 and 5 stars)
-    if (ratingValue >= 4) {
-        await updateTrustScore(userToRate, 'GOOD_RATING', ratingData._id.toString());
-    }
 
     successResponse(res, { rating: ratingData.toJSON() }, 201);
 }));

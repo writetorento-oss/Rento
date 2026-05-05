@@ -66,7 +66,7 @@ class ChatProvider extends ChangeNotifier {
       });
       
       if (res['success'] == true) {
-        final newMessage = MessageModel.fromJson(res['message']);
+        final newMessage = MessageModel.fromJson(res['message'] as Map<String, dynamic>);
         _messages.add(newMessage);
         notifyListeners();
         return true;
@@ -77,6 +77,13 @@ class ChatProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  void addMessage(MessageModel message) {
+    // Avoid duplicates (socket + API polling can race)
+    if (_messages.any((m) => m.id == message.id)) return;
+    _messages.add(message);
+    notifyListeners();
   }
 
   void clearMessages() {

@@ -1,29 +1,32 @@
-import React, { useState, useEffect } from 'react';
-import api from '../api';
+import { useEffect, useState } from 'react';
+import api, { publicApi } from '../api';
 import { Landmark } from 'lucide-react';
 
 const PaymentsPage = () => {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchPayments();
-  }, []);
-
   const fetchPayments = async () => {
     try {
       const res = await api.get('/payments');
       setPayments(res.data.data.payments);
-      setLoading(false);
     } catch (err) {
       console.error(err);
+    } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchPayments();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   const handleRelease = async (bookingId) => {
     try {
-      await api.post(`/payments/release/${bookingId}`);
+      await publicApi.post(`/payments/release/${bookingId}`);
       fetchPayments();
     } catch (err) {
       console.error(err);
@@ -50,6 +53,13 @@ const PaymentsPage = () => {
             </tr>
           </thead>
           <tbody>
+            {loading && (
+              <tr>
+                <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  Loading payments...
+                </td>
+              </tr>
+            )}
             {payments.map(p => (
               <tr key={p.id}>
                 <td>{p.booking_id?._id?.slice(-6).toUpperCase() || 'N/A'}</td>
@@ -74,6 +84,13 @@ const PaymentsPage = () => {
                 </td>
               </tr>
             ))}
+            {!loading && payments.length === 0 && (
+              <tr>
+                <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  No payments found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

@@ -13,6 +13,7 @@ class ProductModel {
   final String createdAt;
   final String? updatedAt;
   final bool isKycVerified;
+  final String? ownerCreatedAt;
 
   const ProductModel({
     required this.id,
@@ -29,6 +30,7 @@ class ProductModel {
     required this.createdAt,
     this.updatedAt,
     this.isKycVerified = false,
+    this.ownerCreatedAt,
   });
 
   factory ProductModel.fromJson(Map<String, dynamic> json) {
@@ -36,12 +38,18 @@ class ProductModel {
     String ownerName = '';
     int ownerTrustScore = 20;
     bool isKycVerified = false;
-    
+    String? ownerCreatedAt;
+
     if (json['owner_id'] is Map) {
-      ownerId = json['owner_id']['id']?.toString() ?? json['owner_id']['_id']?.toString() ?? '';
+      ownerId = json['owner_id']['id']?.toString() ??
+          json['owner_id']['_id']?.toString() ??
+          '';
       ownerName = json['owner_id']['name']?.toString() ?? '';
-      ownerTrustScore = (json['owner_id']['trust_score'] as num?)?.toInt() ?? 20;
+      ownerTrustScore =
+          (json['owner_id']['trust_score'] as num?)?.toInt() ?? 20;
       isKycVerified = json['owner_id']['is_kyc_verified'] as bool? ?? false;
+      ownerCreatedAt = json['owner_id']['created_at']?.toString() ??
+          json['owner_id']['createdAt']?.toString();
     } else {
       ownerId = json['owner_id']?.toString() ?? '';
     }
@@ -61,6 +69,7 @@ class ProductModel {
       createdAt: json['created_at'] as String? ?? '',
       updatedAt: json['updated_at'] as String?,
       isKycVerified: isKycVerified,
+      ownerCreatedAt: ownerCreatedAt,
     );
   }
 
@@ -78,39 +87,48 @@ class ProductModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'title': title,
-    'description': description,
-    'category': category,
-    'price_per_day': pricePerDay,
-    'deposit': deposit,
-    'images': images,
-    'status': status,
-  };
+        'title': title,
+        'description': description,
+        'category': category,
+        'price_per_day': pricePerDay,
+        'deposit': deposit,
+        'images': images,
+        'status': status,
+      };
 
   bool get isAvailable => status == 'available';
 
   String get thumbnailUrl => images.isNotEmpty ? images.first : '';
 
   ProductModel copyWith({
-    String? id, String? title, String? description, String? category,
-    String? ownerId, String? ownerName, int? ownerTrustScore,
-    double? pricePerDay, double? deposit,
-    List<String>? images, String? status,
+    String? id,
+    String? title,
+    String? description,
+    String? category,
+    String? ownerId,
+    String? ownerName,
+    int? ownerTrustScore,
+    double? pricePerDay,
+    double? deposit,
+    List<String>? images,
+    String? status,
   }) {
     return ProductModel(
-      id: id ?? this.id, 
+      id: id ?? this.id,
       title: title ?? this.title,
-      description: description ?? this.description, 
+      description: description ?? this.description,
       category: category ?? this.category,
-      ownerId: ownerId ?? this.ownerId, 
+      ownerId: ownerId ?? this.ownerId,
       ownerName: ownerName ?? this.ownerName,
       ownerTrustScore: ownerTrustScore ?? this.ownerTrustScore,
-      pricePerDay: pricePerDay ?? this.pricePerDay, 
-      deposit: deposit ?? this.deposit, 
+      pricePerDay: pricePerDay ?? this.pricePerDay,
+      deposit: deposit ?? this.deposit,
       images: images ?? this.images,
-      status: status ?? this.status, 
-      createdAt: createdAt, 
+      status: status ?? this.status,
+      createdAt: createdAt,
       updatedAt: updatedAt,
+      isKycVerified: isKycVerified,
+      ownerCreatedAt: ownerCreatedAt,
     );
   }
 }

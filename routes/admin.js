@@ -14,11 +14,31 @@ const { logger } = require('../services/logger');
 router.use(verifyAdmin);
 
 /**
+ * GET /api/admin/stats
+ * Get dashboard statistics (counts only - highly optimized)
+ */
+router.get('/stats', asyncHandler(async (req, res) => {
+    const [totalUsers, totalBookings, totalPayments, openDisputes] = await Promise.all([
+        User.countDocuments(),
+        Booking.countDocuments(),
+        Payment.countDocuments(),
+        Dispute.countDocuments({ status: 'open' })
+    ]);
+    
+    successResponse(res, {
+        totalUsers,
+        totalBookings,
+        totalPayments,
+        openDisputes
+    });
+}));
+
+/**
  * GET /api/admin/users
  * List all users
  */
 router.get('/users', asyncHandler(async (req, res) => {
-    const { role, is_banned, search } = req.query;
+    const { role, is_banned, search, limit = 50, offset = 0 } = req.query;
     let query = {};
     if (role) query.role = role;
     if (is_banned !== undefined) query.is_banned = is_banned === 'true';
@@ -29,8 +49,15 @@ router.get('/users', asyncHandler(async (req, res) => {
         ];
     }
 
-    const users = await User.find(query).sort({ createdAt: -1 });
-    successResponse(res, { users: users.map(u => u.toJSON()) });
+    const [users, total] = await Promise.all([
+        User.find(query)
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100))
+            .lean(),
+        User.countDocuments(query)
+    ]);
+    successResponse(res, { users, total, limit: parseInt(limit), offset: parseInt(offset) });
 }));
 
 /**
@@ -72,12 +99,23 @@ router.patch('/kyc/:id/verify', asyncHandler(async (req, res) => {
     if (!['verified', 'rejected'].includes(status)) {
         return errorResponse(res, 'Invalid status', 'INVALID_STATUS', 400);
     }
+    if (status === 'rejected' && !notes?.trim()) {
+        return errorResponse(res, 'Rejection reason is required', 'REJECTION_REASON_REQUIRED', 400);
+    }
 
     const kyc = await KYC.findById(req.params.id);
     if (!kyc) return errorResponse(res, 'KYC not found', 'KYC_NOT_FOUND', 404);
 
     kyc.status = status;
-    if (notes) kyc.notes = notes;
+    if (status === 'verified') {
+        kyc.verified_at = new Date();
+        kyc.verified_by = req.user.uid;
+        kyc.rejection_reason = '';
+    } else {
+        kyc.verified_at = null;
+        kyc.verified_by = null;
+        kyc.rejection_reason = notes.trim();
+    }
     await kyc.save();
 
     const user = await User.findById(kyc.user_id);
@@ -88,7 +126,7 @@ router.patch('/kyc/:id/verify', asyncHandler(async (req, res) => {
 
         if (status === 'verified') {
             const { updateTrustScore } = require('../utils/trustScore');
-            await updateTrustScore(user._id, 'KYC_VERIFIED', user._id.toString());
+            await updateTrustScore(user._id, 'KYC_VERIFIED', kyc._id.toString());
         }
 
         await Notification.create({
@@ -96,7 +134,7 @@ router.patch('/kyc/:id/verify', asyncHandler(async (req, res) => {
             title: status === 'verified' ? 'KYC Approved' : 'KYC Rejected',
             body: status === 'verified' 
                 ? 'Your account has been verified!' 
-                : `Your ID verification was rejected. Reason: ${notes || 'Information mismatch'}`,
+                : `Your ID verification was rejected. Reason: ${notes.trim()}`,
             type: 'kyc'
         });
 
@@ -120,10 +158,18 @@ router.patch('/kyc/:id/verify', asyncHandler(async (req, res) => {
  * List all bookings
  */
 router.get('/bookings', asyncHandler(async (req, res) => {
-    const bookings = await Booking.find().sort({ createdAt: -1 })
-        .populate('renter_id', 'name email')
-        .populate('owner_id', 'name email');
-    successResponse(res, { bookings: bookings.map(b => b.toJSON()) });
+    const { limit = 50, offset = 0 } = req.query;
+    const [bookings, total] = await Promise.all([
+        Booking.find()
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100))
+            .populate('renter_id', 'name email')
+            .populate('owner_id', 'name email')
+            .lean(),
+        Booking.countDocuments()
+    ]);
+    successResponse(res, { bookings, total, limit: parseInt(limit), offset: parseInt(offset) });
 }));
 
 /**
@@ -131,12 +177,17 @@ router.get('/bookings', asyncHandler(async (req, res) => {
  * List all payments
  */
 router.get('/payments', asyncHandler(async (req, res) => {
-    const payments = await Payment.find().sort({ createdAt: -1 })
-        .populate({
-            path: 'booking_id',
-            select: 'total_amount depositAmount commissionAmount status paymentStatus'
-        });
-    successResponse(res, { payments: payments.map(p => p.toJSON()) });
+    const { limit = 50, offset = 0 } = req.query;
+    const [payments, total] = await Promise.all([
+        Payment.find()
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100))
+            .populate({ path: 'booking_id', select: 'total_amount depositAmount commissionAmount status paymentStatus' })
+            .lean(),
+        Payment.countDocuments()
+    ]);
+    successResponse(res, { payments, total, limit: parseInt(limit), offset: parseInt(offset) });
 }));
 
 /**
@@ -144,10 +195,18 @@ router.get('/payments', asyncHandler(async (req, res) => {
  * List all disputes
  */
 router.get('/disputes', asyncHandler(async (req, res) => {
-    const disputes = await Dispute.find().sort({ createdAt: -1 })
-        .populate('booking_id')
-        .populate('reporter_id', 'name email');
-    successResponse(res, { disputes: disputes.map(d => d.toJSON()) });
+    const { limit = 50, offset = 0 } = req.query;
+    const [disputes, total] = await Promise.all([
+        Dispute.find()
+            .sort({ createdAt: -1 })
+            .skip(parseInt(offset))
+            .limit(Math.min(parseInt(limit), 100))
+            .populate('booking_id')
+            .populate('reporter_id', 'name email')
+            .lean(),
+        Dispute.countDocuments()
+    ]);
+    successResponse(res, { disputes, total, limit: parseInt(limit), offset: parseInt(offset) });
 }));
 
 /**

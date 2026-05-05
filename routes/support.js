@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Support = require('../models/Support');
 const Notification = require('../models/Notification');
-const { verifyToken } = require('../middleware/auth');
+const { verifyToken, verifyAdmin } = require('../middleware/auth');
 
 /**
  * GET /api/support
@@ -60,7 +60,7 @@ router.get('/user', verifyToken, async (req, res) => {
  * GET /api/support/admin
  * Admin sees all tickets
  */
-router.get('/admin', verifyToken, async (req, res) => {
+router.get('/admin', verifyAdmin, async (req, res) => {
     try {
         const tickets = await Support.find().sort({ createdAt: -1 }).populate('user_id', 'name email');
         res.json({ success: true, tickets });
@@ -73,7 +73,7 @@ router.get('/admin', verifyToken, async (req, res) => {
  * PATCH /api/support/:id
  * Admin replies to a ticket
  */
-router.patch('/:id', verifyToken, async (req, res) => {
+router.patch('/:id', verifyAdmin, async (req, res) => {
     try {
         const { reply, status } = req.body;
         const ticket = await Support.findById(req.params.id);

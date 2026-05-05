@@ -4,12 +4,15 @@
  */
 
 require('dotenv').config();
+const http = require('http');
 const mongoose = require('mongoose');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
+const compression = require('compression');
+const { initSocket } = require('./services/socket.service');
 
 // Database configuration
 const connectDB = require('./config/db');
@@ -37,13 +40,26 @@ const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const loopbackOriginPattern =
+    /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/;
+
+// Gzip compression — reduces response size ~70%
+app.use(compression());
 
 // Security middleware
 app.use(helmet({
     crossOriginResourcePolicy: false,
 }));
+const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [];
 app.use(cors({
-    origin: process.env.ALLOWED_ORIGINS?.split(',') || '*',
+    origin: (origin, callback) => {
+        // Allow requests with no origin (mobile apps, curl)
+        if (!origin) return callback(null, true);
+        // Allow local development origins across loopback hosts and ports.
+        if (loopbackOriginPattern.test(origin)) return callback(null, true);
+        if (allowedOrigins.includes(origin)) return callback(null, true);
+        callback(new Error(`CORS: origin ${origin} not allowed`));
+    },
     credentials: true
 }));
 
@@ -53,13 +69,6 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // HTTP request logging
 app.use(morgan('dev'));
-app.use((req, res, next) => {
-    console.log(`📡 [INCOMING] ${req.method} ${req.url}`);
-    if (req.method !== 'GET') {
-        console.log('📦 [BODY]', JSON.stringify(req.body, null, 2));
-    }
-    next();
-});
 
 // Serve static files from uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -127,11 +136,15 @@ app.use(errorHandler);
 const startServer = async () => {
     try {
         await connectDB();
-        
-        const server = app.listen(PORT, '0.0.0.0', () => {
-            const addr = server.address();
+
+        const httpServer = http.createServer(app);
+        initSocket(httpServer);
+
+        httpServer.listen(PORT, '0.0.0.0', () => {
+            const addr = httpServer.address();
             const bind = typeof addr === 'string' ? `pipe ${addr}` : `port ${addr.port}`;
             console.log(`🚀 Rento API server running on ${bind}`);
+            console.log(`⚡ Socket.io real-time chat enabled`);
             console.log(`📡 Accepting connections from all networks (0.0.0.0)`);
             console.log(`🩺 Health check: http://localhost:${PORT}/api/health`);
             console.log(`🧪 Connectivity Test: http://localhost:${PORT}/api/test`);

@@ -1,29 +1,47 @@
-import React, { useState, useEffect } from 'react';
-import api from '../api';
+import { useEffect, useState } from 'react';
+import api, { APP_BASE_URL } from '../api';
 import { Check, X, ExternalLink } from 'lucide-react';
 
 const KYCPage = () => {
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchKYC();
-  }, []);
-
   const fetchKYC = async () => {
     try {
       const res = await api.get('/kyc?status=pending');
       setDocs(res.data.data.documents);
-      setLoading(false);
     } catch (err) {
       console.error(err);
+    } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchKYC();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   const handleVerify = async (id, status) => {
+    let notes;
+    if (status === 'rejected') {
+      notes = window.prompt('Enter a reason for rejecting this KYC request:');
+      if (notes === null) {
+        return;
+      }
+      if (!notes.trim()) {
+        window.alert('A rejection reason is required.');
+        return;
+      }
+    }
+
     try {
-      await api.patch(`/kyc/${id}/verify`, { status });
+      await api.patch(`/kyc/${id}/verify`, {
+        status,
+        notes: notes?.trim(),
+      });
       fetchKYC();
     } catch (err) {
       console.error(err);
@@ -49,20 +67,27 @@ const KYCPage = () => {
             </tr>
           </thead>
           <tbody>
+            {loading && (
+              <tr>
+                <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  Loading KYC requests...
+                </td>
+              </tr>
+            )}
             {docs.map(doc => (
               <tr key={doc.id}>
                 <td>
-                  <div style={{ fontWeight: '500' }}>{doc.user_id?.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{doc.user_id?.email}</div>
+                    <div style={{ fontWeight: '500' }}>{doc.user_id?.name || 'User'}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{doc.user_id?.email}</div>
                 </td>
                 <td>{doc.id_type}</td>
                 <td>{doc.id_number}</td>
                 <td>
                   <a 
-                    href={`http://localhost:3000${doc.image_url}`} 
+                    href={`${APP_BASE_URL}${doc.image_url}`} 
                     target="_blank" 
                     rel="noreferrer"
-                    style={{ color: var(--accent-primary), display: 'flex', alignItems: 'center', gap: '4px', textDecoration: 'none', fontSize: '0.875rem' }}
+                    style={{ color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: '4px', textDecoration: 'none', fontSize: '0.875rem' }}
                   >
                     View Image <ExternalLink size={14} />
                   </a>
@@ -85,7 +110,7 @@ const KYCPage = () => {
                 </td>
               </tr>
             ))}
-            {docs.length === 0 && !loading && (
+            {!loading && docs.length === 0 && (
               <tr>
                 <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
                   No pending KYC requests.

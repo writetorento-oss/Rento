@@ -9,11 +9,25 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
 const Payment = require('../models/Payment');
-const { verifyToken } = require('../middleware/auth');
+const User = require('../models/User');
+const { verifyToken, verifyAdmin } = require('../middleware/auth');
 const { asyncHandler, successResponse, errorResponse } = require('../middleware/errorHandler');
 const { paymentValidation } = require('../middleware/validators');
 const { logger } = require('../services/logger');
 const { createOrder, verifyPaymentSignature } = require('../services/razorpay.service');
+
+function markExpiredIfNeeded(booking) {
+    if (
+        booking.status === 'approved' &&
+        booking.expires_at &&
+        new Date(booking.expires_at).getTime() < Date.now()
+    ) {
+        booking.status = 'expired';
+        booking.paymentStatus = 'pending';
+        return true;
+    }
+    return false;
+}
 
 /**
  * POST /api/payments/create-order
@@ -36,8 +50,21 @@ router.post('/create-order', verifyToken, asyncHandler(async (req, res) => {
         return errorResponse(res, 'Only renter can pay', 'UNAUTHORIZED', 403);
     }
 
-    if (booking.status !== 'pending') {
-        return errorResponse(res, 'Booking not in pending status', 'INVALID_STATUS', 400);
+    if (markExpiredIfNeeded(booking)) {
+        await booking.save();
+        return errorResponse(res, 'Payment window expired. Ask the owner to approve again.', 'PAYMENT_WINDOW_EXPIRED', 400);
+    }
+
+    if (booking.status !== 'approved') {
+        return errorResponse(res, 'Booking must be approved before payment', 'INVALID_STATUS', 400);
+    }
+
+    const existingPayment = await Payment.findOne({
+        booking_id: booking._id,
+        status: 'completed'
+    }).lean();
+    if (existingPayment || booking.paymentStatus === 'paid') {
+        return errorResponse(res, 'Booking is already paid', 'ALREADY_PAID', 400);
     }
 
     // Calculate commission (e.g., 10%)
@@ -80,6 +107,15 @@ router.post('/verify', verifyToken, asyncHandler(async (req, res) => {
         return errorResponse(res, 'Booking not found for this order', 'BOOKING_NOT_FOUND', 404);
     }
 
+    if (booking.renter_id.toString() !== req.user.uid) {
+        return errorResponse(res, 'Only renter can verify this payment', 'UNAUTHORIZED', 403);
+    }
+
+    if (markExpiredIfNeeded(booking)) {
+        await booking.save();
+        return errorResponse(res, 'Payment window expired', 'PAYMENT_WINDOW_EXPIRED', 400);
+    }
+
     const isSignatureValid = verifyPaymentSignature({
         razorpay_order_id,
         razorpay_payment_id,
@@ -90,17 +126,49 @@ router.post('/verify', verifyToken, asyncHandler(async (req, res) => {
         return errorResponse(res, 'Invalid payment signature', 'INVALID_SIGNATURE', 400);
     }
 
-    const payment = new Payment({
-        booking_id: booking._id,
-        razorpay_payment_id,
-        razorpay_order_id,
-        amount: booking.total_amount,
-        status: 'completed',
-        paid_by: req.user.uid,
-        verified_at: new Date()
+    const existingPayment = await Payment.findOne({
+        $or: [
+            { razorpay_payment_id },
+            { razorpay_order_id }
+        ]
     });
 
-    await payment.save();
+    if (booking.status === 'paid' || booking.paymentStatus === 'paid') {
+        return successResponse(res, {
+            message: 'Payment already verified',
+            status: 'paid',
+            booking_id: booking._id.toString()
+        });
+    }
+
+    if (booking.status !== 'approved') {
+        return errorResponse(res, 'Booking not ready for payment verification', 'INVALID_STATUS', 400);
+    }
+
+    let payment = existingPayment;
+    if (payment) {
+        if (payment.booking_id.toString() !== booking._id.toString()) {
+            return errorResponse(res, 'Payment already linked to another booking', 'PAYMENT_CONFLICT', 409);
+        }
+        payment.status = 'completed';
+        payment.paid_by = req.user.uid;
+        payment.verified_at = new Date();
+        payment.razorpay_payment_id = razorpay_payment_id;
+        payment.razorpay_order_id = razorpay_order_id;
+        await payment.save();
+    } else {
+        payment = new Payment({
+            booking_id: booking._id,
+            razorpay_payment_id,
+            razorpay_order_id,
+            amount: booking.total_amount,
+            status: 'completed',
+            paid_by: req.user.uid,
+            verified_at: new Date()
+        });
+
+        await payment.save();
+    }
 
     booking.status = 'paid';
     booking.paymentStatus = 'paid';
@@ -146,7 +214,7 @@ router.post('/verify', verifyToken, asyncHandler(async (req, res) => {
  * POST /api/payments/release/:bookingId
  * Release payment to owner (Escrow logic)
  */
-router.post('/release/:bookingId', verifyToken, asyncHandler(async (req, res) => {
+router.post('/release/:bookingId', verifyAdmin, asyncHandler(async (req, res) => {
     const { bookingId } = req.params;
 
     const booking = await Booking.findById(bookingId);
@@ -184,7 +252,7 @@ router.post('/release/:bookingId', verifyToken, asyncHandler(async (req, res) =>
  * POST /api/payments/refund/:bookingId
  * Refund payment to renter
  */
-router.post('/refund/:bookingId', verifyToken, asyncHandler(async (req, res) => {
+router.post('/refund/:bookingId', verifyAdmin, asyncHandler(async (req, res) => {
     const { bookingId } = req.params;
     const { type = 'full' } = req.body; // 'full' or 'partial'
 
@@ -227,6 +295,14 @@ router.get('/:bookingId', verifyToken, asyncHandler(async (req, res) => {
 
     if (!booking) {
         return errorResponse(res, 'Booking not found', 'BOOKING_NOT_FOUND', 404);
+    }
+
+    const isParticipant = [booking.renter_id.toString(), booking.owner_id.toString()].includes(req.user.uid);
+    if (!isParticipant) {
+        const user = await User.findById(req.user.uid).select('role').lean();
+        if (!user || user.role !== 'admin') {
+            return errorResponse(res, 'Unauthorized', 'UNAUTHORIZED', 403);
+        }
     }
 
     const payment = await Payment.findOne({ booking_id: bookingId });

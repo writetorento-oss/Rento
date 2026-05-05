@@ -31,6 +31,11 @@ userSchema.set('toJSON', {
     transform: (document, returnedObject) => {
         returnedObject.id = returnedObject._id.toString();
         returnedObject.uid = returnedObject._id.toString();
+        if (returnedObject.createdAt) {
+            returnedObject.created_at = returnedObject.createdAt.toISOString();
+            delete returnedObject.createdAt;
+        }
+        delete returnedObject.updatedAt;
         delete returnedObject._id;
         delete returnedObject.__v;
         delete returnedObject.password;

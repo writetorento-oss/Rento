@@ -5,28 +5,36 @@ import 'package:flutter/foundation.dart';
 class ApiConstants {
   ApiConstants._();
 
-  // Update this to your Computer's local IP address for physical device testing
-  static const String _localIp = '10.246.155.47'; // Real device IP
-  static const String _emulatorIp = '10.0.2.2'; // Android Emulator IP
-  static const String _devUrl = 'http://$_localIp:3000/api';
+  // Override at runtime with:
+  // flutter run --dart-define=API_BASE_URL=http://192.168.x.x:3000/api
+  static const String _overrideUrl =
+      String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  static const String _emulatorUrl = 'http://10.0.2.2:3000/api';
+  static const String _localhostUrl = 'http://localhost:3000/api';
   static const String _prodUrl = 'https://rento-api.yourdomain.com/api';
 
   // Toggle this for production
   static const bool isProduction = false;
 
   static String get baseUrl {
-    if (isProduction) return _prodUrl;
-    
-    // FORCING LOCALHOST FOR WEB/DESKTOP TESTING
-    // If you are using a physical Android/iOS device, change this to:
-    // return 'http://$_localIp:3000/api';
-    
-    if (kIsWeb) {
-      return 'http://localhost:3000/api';
+    if (_overrideUrl.isNotEmpty) {
+      return _overrideUrl.endsWith('/')
+          ? _overrideUrl.substring(0, _overrideUrl.length - 1)
+          : _overrideUrl;
     }
-    
-    // Default for Windows/Web/Desktop
-    return 'http://localhost:3000/api'; 
+    if (isProduction) return _prodUrl;
+    if (kIsWeb) {
+      final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
+      final scheme =
+          (host == 'localhost' || host == '127.0.0.1' || host == '0.0.0.0')
+              ? 'http'
+              : Uri.base.scheme;
+      return '$scheme://$host:3000/api';
+    }
+
+    return defaultTargetPlatform == TargetPlatform.android
+        ? _emulatorUrl
+        : _localhostUrl;
   }
 
   // Products
@@ -51,6 +59,8 @@ class ApiConstants {
   static const String myRentals = '/bookings/user';
   static const String myListingsBookings = '/bookings/owner';
   static String bookingDetails(String id) => '/bookings/$id/details';
+  static String approveBooking(String id) => '/bookings/$id/approve';
+  static String rejectBooking(String id) => '/bookings/$id/reject';
   static String cancelBooking(String id) => '/bookings/$id/cancel';
 
   // Payments
@@ -78,7 +88,8 @@ class ApiConstants {
 
   // Chat
   static const String chatList = '/chat/list';
-  static String chatConversation(String otherId) => '/chat/conversation/$otherId';
+  static String chatConversation(String otherId) =>
+      '/chat/conversation/$otherId';
   static const String chatSend = '/chat/send';
 
   // Health
